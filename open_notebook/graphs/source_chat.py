@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import sqlite3
 from typing import Annotated, Dict, List, Optional
 
@@ -97,7 +98,8 @@ def _call_model_with_source_context_inner(
         import concurrent.futures
 
         with concurrent.futures.ThreadPoolExecutor() as executor:
-            future = executor.submit(build_context)
+            # Carry contextvars (the Babel user scope) into the thread.
+            future = executor.submit(contextvars.copy_context().run, build_context)
             context_data = future.result()
     except RuntimeError:
         # No event loop running, safe to create a new one
@@ -175,7 +177,8 @@ def _call_model_with_source_context_inner(
         import concurrent.futures
 
         with concurrent.futures.ThreadPoolExecutor() as executor:
-            future = executor.submit(run_in_new_loop)
+            # Carry contextvars (the Babel user scope) into the thread.
+            future = executor.submit(contextvars.copy_context().run, run_in_new_loop)
             model = future.result()
     except RuntimeError:
         # No event loop running, safe to use asyncio.run()

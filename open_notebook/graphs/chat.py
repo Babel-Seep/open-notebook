@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import sqlite3
 from typing import Annotated, Optional
 
@@ -57,7 +58,10 @@ def call_model_with_messages(state: ThreadState, config: RunnableConfig) -> dict
             import concurrent.futures
 
             with concurrent.futures.ThreadPoolExecutor() as executor:
-                future = executor.submit(run_in_new_loop)
+                # Carry contextvars (the Babel user scope) into the thread.
+                future = executor.submit(
+                    contextvars.copy_context().run, run_in_new_loop
+                )
                 model = future.result()
         except RuntimeError:
             # No event loop running, safe to use asyncio.run()
