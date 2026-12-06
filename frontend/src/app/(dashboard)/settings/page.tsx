@@ -2,6 +2,7 @@
 
 import { AppShell } from '@/components/layout/AppShell'
 import { SettingsForm } from './components/SettingsForm'
+import { GlobalConfigReadOnly } from '@/components/babel/GlobalConfigReadOnly'
 import { useSettings } from '@/lib/hooks/use-settings'
 import { Button } from '@/components/ui/button'
 import { RefreshCw } from 'lucide-react'
@@ -23,7 +24,9 @@ export default function SettingsPage() {
               </Button>
             </div>
 
-            <SettingsForm />
+            <GlobalConfigReadOnly>
+              <SettingsForm />
+            </GlobalConfigReadOnly>
           </div>
         </div>
       </div>

@@ -1031,4 +1031,8 @@ export const itIT = {
     noPasswordDescription: "Chiunque possa raggiungere le porte 8502 o 5055 può usare questa istanza senza accedere. Imposta OPEN_NOTEBOOK_PASSWORD o associa le porte pubblicate a 127.0.0.1.",
     securityGuide: "Leggi la guida alla sicurezza",
   },
+  babel: {
+    globalConfigReadOnlyTitle: "Configurazione condivisa",
+    globalConfigReadOnlyDescription: "Babel gestisce modelli, credenziali e impostazioni per tutti. Puoi visualizzarli qui, ma non modificarli.",
+  },
 } satisfies TranslationShape;

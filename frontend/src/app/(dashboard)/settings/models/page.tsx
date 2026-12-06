@@ -20,6 +20,7 @@ import {
   MigrationBanner,
   ProviderSection,
 } from '@/components/settings'
+import { GlobalConfigReadOnly } from '@/components/babel/GlobalConfigReadOnly'
 
 export default function ApiKeysPage() {
   const { t } = useTranslation()
@@ -144,36 +145,38 @@ export default function ApiKeysPage() {
             </Alert>
           )}
 
-          {/* Migration banner */}
-          {encryptionReady && <MigrationBanner providersToMigrate={providersToMigrate} />}
+          <GlobalConfigReadOnly className="space-y-6">
+            {/* Migration banner */}
+            {encryptionReady && <MigrationBanner providersToMigrate={providersToMigrate} />}
 
-          {/* Default Model Selectors */}
-          {models && defaults && (
-            <DefaultModelSelectors models={models} defaults={defaults} />
-          )}
+            {/* Default Model Selectors */}
+            {models && defaults && (
+              <DefaultModelSelectors models={models} defaults={defaults} />
+            )}
 
-          {/* Provider Cards */}
-          {providersError ? (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>{t('apiKeys.providersLoadFailed')}</AlertTitle>
-              <AlertDescription>{t('apiKeys.providersLoadFailedDescription')}</AlertDescription>
-            </Alert>
-          ) : (
-            <div className="grid gap-4">
-              {sortedProviders.map(provider => (
-                <ProviderSection
-                  key={provider.name}
-                  provider={provider}
-                  credentials={credentialsByProvider[provider.name] || []}
-                  models={models || []}
-                  defaults={defaults || null}
-                  allCredentials={credentials || []}
-                  encryptionReady={encryptionReady}
-                />
-              ))}
-            </div>
-          )}
+            {/* Provider Cards */}
+            {providersError ? (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>{t('apiKeys.providersLoadFailed')}</AlertTitle>
+                <AlertDescription>{t('apiKeys.providersLoadFailedDescription')}</AlertDescription>
+              </Alert>
+            ) : (
+              <div className="grid gap-4">
+                {sortedProviders.map(provider => (
+                  <ProviderSection
+                    key={provider.name}
+                    provider={provider}
+                    credentials={credentialsByProvider[provider.name] || []}
+                    models={models || []}
+                    defaults={defaults || null}
+                    allCredentials={credentials || []}
+                    encryptionReady={encryptionReady}
+                  />
+                ))}
+              </div>
+            )}
+          </GlobalConfigReadOnly>
 
           {/* Help link */}
           <div className="border-t pt-4">

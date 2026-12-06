@@ -1031,4 +1031,8 @@ export const jaJP = {
     noPasswordDescription: "ポート 8502 または 5055 にアクセスできる人は誰でも、サインインせずにこのインスタンスを使用できます。OPEN_NOTEBOOK_PASSWORD を設定するか、公開ポートを 127.0.0.1 にバインドしてください。",
     securityGuide: "セキュリティガイドを読む",
   },
+  babel: {
+    globalConfigReadOnlyTitle: "共有設定",
+    globalConfigReadOnlyDescription: "モデル、認証情報、設定は Babel が全員分を管理しています。ここで確認できますが、変更はできません。",
+  },
 } satisfies TranslationShape;

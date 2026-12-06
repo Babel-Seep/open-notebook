@@ -22,6 +22,10 @@ vi.mock('@/components/settings', () => ({
   ),
 }))
 
+vi.mock('@/lib/hooks/use-babel-session', () => ({
+  useGlobalConfigReadOnly: () => false,
+}))
+
 vi.mock('@/lib/hooks/use-models', () => ({
   useModels: vi.fn(() => ({ data: [], isLoading: false })),
   useModelDefaults: vi.fn(() => ({ data: null, isLoading: false })),

@@ -1031,4 +1031,8 @@ export const ruRU = {
     noPasswordDescription: "Любой, кто может подключиться к портам 8502 или 5055, сможет пользоваться экземпляром без входа. Задайте OPEN_NOTEBOOK_PASSWORD или привяжите опубликованные порты к 127.0.0.1.",
     securityGuide: "Открыть руководство по безопасности",
   },
+  babel: {
+    globalConfigReadOnlyTitle: "Общая конфигурация",
+    globalConfigReadOnlyDescription: "Модели, учётные данные и настройки управляются Babel для всех. Здесь их можно просматривать, но не изменять.",
+  },
 } satisfies TranslationShape;

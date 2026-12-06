@@ -1031,4 +1031,8 @@ export const trTR = {
     noPasswordDescription: "8502 veya 5055 numaralı bağlantı noktalarına erişebilen herkes oturum açmadan bu örneği kullanabilir. OPEN_NOTEBOOK_PASSWORD ayarlayın veya yayımlanan portları 127.0.0.1 adresine bağlayın.",
     securityGuide: "Güvenlik kılavuzunu okuyun",
   },
+  babel: {
+    globalConfigReadOnlyTitle: "Paylaşılan yapılandırma",
+    globalConfigReadOnlyDescription: "Modeller, kimlik bilgileri ve ayarlar herkes için Babel tarafından yönetilir. Bunları burada görüntüleyebilirsiniz ancak değiştiremezsiniz.",
+  },
 } satisfies TranslationShape;

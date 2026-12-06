@@ -1032,4 +1032,8 @@ export const bnIN = {
     noPasswordDescription: "8502 বা 5055 পোর্টে পৌঁছাতে পারে এমন যে কেউ সাইন ইন ছাড়াই এই ইনস্ট্যান্স ব্যবহার করতে পারে। OPEN_NOTEBOOK_PASSWORD সেট করুন অথবা প্রকাশিত পোর্টগুলি 127.0.0.1-এ bind করুন।",
     securityGuide: "নিরাপত্তা নির্দেশিকা পড়ুন",
   },
+  babel: {
+    globalConfigReadOnlyTitle: "শেয়ার করা কনফিগারেশন",
+    globalConfigReadOnlyDescription: "মডেল, ক্রেডেনশিয়াল এবং সেটিংস সবার জন্য Babel পরিচালনা করে। আপনি এখানে সেগুলি দেখতে পারেন, কিন্তু পরিবর্তন করতে পারবেন না।",
+  },
 } satisfies TranslationShape;

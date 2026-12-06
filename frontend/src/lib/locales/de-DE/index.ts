@@ -1034,4 +1034,8 @@ export const deDE = {
     noPasswordDescription: "Jede Person, die Port 8502 oder 5055 erreichen kann, kann diese Instanz ohne Anmeldung verwenden. Setze OPEN_NOTEBOOK_PASSWORD oder binde die veröffentlichten Ports an 127.0.0.1.",
     securityGuide: "Sicherheitsleitfaden lesen",
   },
+  babel: {
+    globalConfigReadOnlyTitle: "Gemeinsame Konfiguration",
+    globalConfigReadOnlyDescription: "Modelle, Zugangsdaten und Einstellungen werden von Babel für alle verwaltet. Du kannst sie hier ansehen, aber nicht ändern.",
+  },
 } satisfies TranslationShape;

@@ -1031,4 +1031,8 @@ export const frFR = {
     noPasswordDescription: "Toute personne pouvant accéder aux ports 8502 ou 5055 peut utiliser cette instance sans se connecter. Définissez OPEN_NOTEBOOK_PASSWORD ou liez les ports publiés à 127.0.0.1.",
     securityGuide: "Lire le guide de sécurité",
   },
+  babel: {
+    globalConfigReadOnlyTitle: "Configuration partagée",
+    globalConfigReadOnlyDescription: "Babel gère les modèles, les identifiants et les paramètres pour tout le monde. Vous pouvez les consulter ici, mais pas les modifier.",
+  },
 } satisfies TranslationShape;

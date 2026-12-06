@@ -1031,4 +1031,8 @@ export const zhCN = {
     noPasswordDescription: "任何能够访问 8502 或 5055 端口的人都可以无需登录使用此实例。请设置 OPEN_NOTEBOOK_PASSWORD，或将已发布端口绑定到 127.0.0.1。",
     securityGuide: "阅读安全指南",
   },
+  babel: {
+    globalConfigReadOnlyTitle: "共享配置",
+    globalConfigReadOnlyDescription: "模型、凭据和设置由 Babel 为所有人统一管理。您可以在此查看，但无法更改。",
+  },
 } satisfies TranslationShape;

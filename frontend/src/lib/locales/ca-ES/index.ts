@@ -1031,4 +1031,8 @@ export const caES = {
     noPasswordDescription: "Qualsevol persona que pugui accedir als ports 8502 o 5055 pot utilitzar aquesta instància sense iniciar sessió. Defineix OPEN_NOTEBOOK_PASSWORD o vincula els ports publicats a 127.0.0.1.",
     securityGuide: "Llegeix la guia de seguretat",
   },
+  babel: {
+    globalConfigReadOnlyTitle: "Configuració compartida",
+    globalConfigReadOnlyDescription: "Babel gestiona els models, les credencials i la configuració per a tothom. Els pots veure aquí, però no canviar-los.",
+  },
 } satisfies TranslationShape;
