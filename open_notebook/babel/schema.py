@@ -21,7 +21,7 @@ them as a database-level *system* user (role Viewer), which bypasses table
 permissions entirely; see ADR-BABEL-001.
 """
 
-from typing import Any, Dict, List, Mapping
+from typing import Any, Dict, Iterable, List, Mapping
 
 from loguru import logger
 
@@ -160,11 +160,31 @@ def _owner_field(table: str) -> str:
     )
 
 
+def uncovered_tables(existing_tables: Iterable[str]) -> List[str]:
+    """Tables Babel's rules don't classify (own, mixed, global or system)."""
+    return sorted(set(existing_tables) - set(ALL_COVERED_TABLES))
+
+
+def _refuse_uncovered(existing_tables: Iterable[str]) -> None:
+    # A table nobody classified could carry any permissions (an upstream
+    # migration defining it PERMISSIONS FULL would expose it to every user).
+    unknown = uncovered_tables(existing_tables)
+    if unknown:
+        raise RuntimeError(
+            "Tables not covered by Babel's permission rules: "
+            + ", ".join(unknown)
+            + ". Classify them in open_notebook/babel/schema.py before starting "
+            "in multi-user mode."
+        )
+
+
 def build_schema_statements(existing_tables: Mapping[str, str]) -> List[str]:
     """Owner fields, table permissions and indexes (no secrets).
 
     `existing_tables` maps table names to their INFO FOR DB definitions.
+    Refuses tables that no rule covers.
     """
+    _refuse_uncovered(existing_tables)
     missing = [table for table in REQUIRED_TABLES if table not in existing_tables]
     if missing:
         raise RuntimeError(
@@ -270,6 +290,14 @@ async def verify_schema() -> None:
         table: f"SELECT count() AS n FROM {table} GROUP ALL"
         for table in USER_TABLES + USER_RELATIONS + SYSTEM_TABLES + [COMMAND_TABLE]
     }
+
+    from open_notebook.database.repository import repo_query
+
+    info = await repo_query("INFO FOR DB;")
+    tables: Dict[str, Any] = (
+        (info or {}).get("tables", {}) if isinstance(info, dict) else {}
+    )
+    _refuse_uncovered(tables)
 
     expected = {name: await _count(q) for name, q in global_queries.items()}
     problems: List[str] = []

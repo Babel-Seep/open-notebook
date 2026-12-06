@@ -430,3 +430,25 @@ async def test_valid_token_is_a_record_user_not_a_system_user(
     assert str(session[0]) == f"babel_user:⟨{USER_A}⟩" or USER_A in str(session[0])
     assert session[1] == USER_A
     assert session[2] == "babel_user"
+
+
+async def test_startup_refuses_tables_nobody_classified(seeded: MultiUserEnv):
+    """A table outside Babel's rules (say a future upstream table defined
+    PERMISSIONS FULL) stops the API from starting until it is classified."""
+    from open_notebook.babel.context import system_scope
+    from open_notebook.babel.schema import verify_schema
+
+    await seeded.sys_query(
+        "DEFINE TABLE surprise SCHEMALESS PERMISSIONS FULL; CREATE surprise:1 SET secret = 'x'"
+    )
+    try:
+        with pytest.raises(RuntimeError, match="surprise"):
+            async with seeded.app.router.lifespan_context(seeded.app):
+                pass
+        with system_scope():
+            with pytest.raises(RuntimeError, match="surprise"):
+                await verify_schema()
+    finally:
+        await seeded.sys_query("REMOVE TABLE surprise")
+    async with seeded.app.router.lifespan_context(seeded.app):
+        pass
