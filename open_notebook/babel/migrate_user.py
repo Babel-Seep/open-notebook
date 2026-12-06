@@ -44,6 +44,11 @@ imported: the shared instance's is provisioned by Babel.
 Re-running is safe: records already imported for the same person are
 skipped. A record id that exists for somebody else (or as a global record)
 aborts the run before anything is written.
+
+The legacy database is untrusted: files are only taken from inside
+--source-data-dir by plain relative names, never through symbolic links,
+and a record whose stored path breaks the rules fails the run (or, with
+--drop-unsafe-files, is imported without its file).
 """
 
 import argparse
@@ -51,12 +56,15 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
+import stat
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from urllib.parse import quote
 
 from surrealdb import AsyncSurreal, RecordID
 
@@ -96,6 +104,7 @@ class Options:
     move_files: bool = False
     dry_run: bool = False
     skip_version_check: bool = False
+    drop_unsafe_files: bool = False
 
 
 @dataclass
@@ -236,14 +245,92 @@ def _free_name(name: str, taken: set) -> str:
 
 
 # ---------------------------------------------------------------- files
+#
+# The legacy database is the person's own and untrusted: a stored path can
+# name any file the instance can read (a colleague's chats, the process
+# environment). Files are only ever taken from inside the operator-given
+# --source-data-dir, by a relative path whose every segment is a plain name,
+# with no symbolic link anywhere below that folder, and opened with
+# O_NOFOLLOW. A path that breaks a rule fails the run (or, with
+# --drop-unsafe-files, imports the record without its file).
+
+
+class UnsafePathError(MigrationError):
+    pass
+
+
+_DRIVE_RE = re.compile(r"^[A-Za-z]:")
+
+
+def _safe_parts(rel: Optional[str]) -> List[str]:
+    """Split a relative path into plain name segments, or raise."""
+    if not rel or "\x00" in rel:
+        raise UnsafePathError("empty path or NUL byte")
+    normalized = rel.replace("\\", "/")
+    if normalized.startswith("/") or _DRIVE_RE.match(normalized):
+        raise UnsafePathError("absolute path")
+    parts = normalized.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise UnsafePathError("empty, '.' or '..' segment")
+    return parts
+
+
+def _contained_file(root: Path, parts: List[str]) -> Optional[Path]:
+    """`root/parts...` if it is a regular file strictly inside `root`.
+
+    `root` is the operator-given --source-data-dir; every component below it
+    (the uploads/podcasts/sqlite-db folders included) is checked with lstat,
+    so no symbolic link is followed. Returns None when the file doesn't exist (a legitimately
+    deleted upload); raises UnsafePathError otherwise.
+    """
+    real_root = os.path.realpath(root)
+    current = real_root
+    info = None
+    for part in parts:
+        current = os.path.join(current, part)
+        try:
+            info = os.lstat(current)
+        except FileNotFoundError:
+            return None
+        if stat.S_ISLNK(info.st_mode):
+            raise UnsafePathError("symbolic link")
+    if info is None or not stat.S_ISREG(info.st_mode):
+        raise UnsafePathError("not a regular file")
+    if not os.path.realpath(current).startswith(real_root + os.sep):
+        raise UnsafePathError("outside the source data folder")
+    return Path(current)
+
+
+def _open_nofollow(path: Path) -> int:
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise UnsafePathError(f"not a regular file: {path}")
+    return fd
 
 
 def _file_digest(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as fh:
+    fd = _open_nofollow(path)
+    with os.fdopen(fd, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _copy_nofollow(src: Path, dst: Path, move: bool) -> None:
+    """Copy a regular file without following links; never overwrite."""
+    fd = _open_nofollow(src)
+    with os.fdopen(fd, "rb") as fin:
+        info = os.fstat(fin.fileno())
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        out = os.open(dst, flags, 0o644)
+        with os.fdopen(out, "wb") as fout:
+            shutil.copyfileobj(fin, fout, 1 << 20)
+    os.utime(dst, (info.st_atime, info.st_mtime))
+    if move:
+        os.unlink(src)
 
 
 def _relative_after(path: str, marker: str) -> Optional[str]:
@@ -272,8 +359,10 @@ class FilePlanner:
         self.stored_user_dir = stored / "users" / opts.owner
         self.target_data_dir = target
         self._planned_names: set = set()
-        # File operations run only after the records passed the conflict
-        # check (apply()), never in a dry run.
+        # Records whose stored path broke a rule: (record id, path, reason)
+        self.unsafe: List[Tuple[str, str, str]] = []
+        # File operations run only after the records passed every check
+        # (apply()), never in a dry run.
         self._pending: List[Callable[[], None]] = []
 
     def apply(self) -> None:
@@ -283,32 +372,43 @@ class FilePlanner:
             operation()
         self._pending.clear()
 
-    def upload(self, stored_path: str) -> str:
-        """Copy one uploaded file; return the path to store on the source."""
-        name = os.path.basename(stored_path.replace("\\", "/").rstrip("/")) or "file"
-        candidates: List[Path] = []
-        rel = _relative_after(stored_path, "uploads")
-        if self.source_dir is not None and rel:
-            candidates.append(self.source_dir / "uploads" / rel)
-        candidates.append(Path(stored_path))
-        found = next((c for c in candidates if c.is_file()), None)
+    def _refuse(self, record_id: str, path: str, reason: str) -> None:
+        self.unsafe.append((record_id, path, reason))
 
+    def upload(self, record_id: str, stored_path: str) -> Optional[str]:
+        """Plan the copy of one uploaded file; return the path to store.
+
+        Upstream keeps uploads flat in its uploads folder, so the stored
+        path must end in `/uploads/<file name>`; the file is taken from
+        `<source-data-dir>/uploads/<file name>` only. None when the path is
+        unsafe (the run fails unless --drop-unsafe-files).
+        """
+        try:
+            parts = _safe_parts(_relative_after(stored_path, "uploads"))
+            if len(parts) != 1:
+                raise UnsafePathError("not a file directly in the uploads folder")
+            found = (
+                _contained_file(self.source_dir, ["uploads", *parts])
+                if self.source_dir is not None
+                else None
+            )
+        except UnsafePathError as e:
+            self._refuse(record_id, stored_path, str(e))
+            return None
+
+        name = parts[0]
         uploads = self.target_user_dir / "uploads"
         final = self._unique(uploads, name, found)
         if found is None:
             self.report.warnings.append(f"uploaded file not found: {stored_path}")
         else:
-            found_path: Path = found
             destination = uploads / final
+            found_path: Path = found
 
             def copy_upload(src: Path = found_path, dst: Path = destination) -> None:
-                if dst.exists():
+                if os.path.lexists(dst):
                     return
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                if self.opts.move_files:
-                    shutil.move(str(src), dst)
-                else:
-                    shutil.copy2(src, dst)
+                _copy_nofollow(src, dst, self.opts.move_files)
                 self.report.files_copied += 1
 
             self._pending.append(copy_upload)
@@ -320,67 +420,118 @@ class FilePlanner:
         while True:
             candidate = name if n == 0 else f"{stem} ({n}){suffix}"
             path = folder / candidate
-            if candidate not in self._planned_names and not path.exists():
+            if candidate not in self._planned_names and not os.path.lexists(path):
                 self._planned_names.add(candidate)
                 return candidate
             # A re-run finds its own copy: reuse it when the content matches.
             if (
                 source is not None
                 and path.is_file()
-                and path.stat().st_size == source.stat().st_size
+                and not path.is_symlink()
+                and path.stat().st_size == os.lstat(source).st_size
                 and _file_digest(path) == _file_digest(source)
             ):
                 self._planned_names.add(candidate)
                 return candidate
             n += 1
 
-    def audio(self, audio_file: Optional[str]) -> Optional[str]:
-        """Copy an episode's audio folder; return the relative audio_file."""
+    def audio(self, record_id: str, audio_file: Optional[str]) -> Optional[str]:
+        """Plan the copy of an episode's audio; return the relative audio_file.
+
+        Only the referenced audio file is copied, from
+        `<source-data-dir>/podcasts/<audio_file>`, to the same relative path
+        under the person's podcasts folder. None when unsafe.
+        """
         if not audio_file:
             return audio_file
-        rel = audio_file
-        if os.path.isabs(audio_file) or "://" in audio_file:
-            rel = _relative_after(audio_file, "podcasts") or ""
-        rel = rel.replace("\\", "/").lstrip("/")
-        parts = rel.split("/")
-        if len(parts) < 2 or parts[0] != "episodes" or ".." in parts:
-            self.report.warnings.append(
-                f"podcast audio path not migrated: {audio_file}"
+        rel: Optional[str] = audio_file
+        if audio_file.startswith(("/", "file://")) or _DRIVE_RE.match(audio_file):
+            # Absolute legacy rows migration 21 could not convert
+            rel = _relative_after(audio_file, "podcasts")
+        try:
+            parts = _safe_parts(rel)
+            if len(parts) < 3 or parts[0] != "episodes":
+                raise UnsafePathError("not an episodes/<episode>/... path")
+            found = (
+                _contained_file(self.source_dir, ["podcasts", *parts])
+                if self.source_dir is not None
+                else None
             )
-            return audio_file
+        except UnsafePathError as e:
+            self._refuse(record_id, audio_file, str(e))
+            return None
+        relative = "/".join(parts)
         if self.source_dir is None:
             self.report.warnings.append(
                 f"podcast audio not copied (no --source-data-dir): {audio_file}"
             )
-            return rel
-        src_dir = self.source_dir / "podcasts" / "episodes" / parts[1]
-        dst_dir = self.target_user_dir / "podcasts" / "episodes" / parts[1]
-        if not src_dir.is_dir():
-            self.report.warnings.append(f"podcast audio folder not found: {src_dir}")
+        elif found is None:
+            self.report.warnings.append(f"podcast audio not found: {audio_file}")
         else:
+            destination = self.target_user_dir / "podcasts" / Path(*parts)
+            found_path: Path = found
 
-            def copy_audio(src: Path = src_dir, dst: Path = dst_dir) -> None:
-                if dst.exists():
+            def copy_audio(src: Path = found_path, dst: Path = destination) -> None:
+                if os.path.lexists(dst):
                     return
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                if self.opts.move_files:
-                    shutil.move(str(src), dst)
-                else:
-                    shutil.copytree(src, dst)
+                _copy_nofollow(src, dst, self.opts.move_files)
                 self.report.audio_dirs_copied += 1
 
             self._pending.append(copy_audio)
-        return rel
+        return relative
+
+    def chat_history_source(self) -> Optional[Path]:
+        """The person's checkpoint database, checked like any copied file."""
+        if self.source_dir is None:
+            return None
+        return _contained_file(self.source_dir, ["sqlite-db", "checkpoints.sqlite"])
+
+    def assert_no_foreign_history(self, thread_ids: List[str]) -> None:
+        """Refuse new chat sessions whose id already has history here.
+
+        The shared checkpoint database keeps the history of deleted
+        sessions; a crafted legacy session reusing such an id would read it.
+        """
+        target_db = self.target_data_dir / "sqlite-db" / "checkpoints.sqlite"
+        if not thread_ids or not target_db.is_file():
+            return
+        conn = sqlite3.connect(f"file:{quote(str(target_db))}?mode=ro", uri=True)
+        try:
+            tables = {
+                r[0]
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            if "checkpoints" not in tables:
+                return
+            placeholders = ",".join("?" for _ in thread_ids)
+            taken = [
+                r[0]
+                for r in conn.execute(
+                    f"SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id IN ({placeholders})",
+                    thread_ids,
+                )
+            ]
+        finally:
+            conn.close()
+        if taken:
+            raise MigrationError(
+                "Chat history already exists for chat session ids this import "
+                "would create: " + ", ".join(taken)
+            )
 
     def chat_history(self, thread_ids: List[str]) -> None:
         """Copy LangGraph checkpoints of the imported chat sessions."""
         if not thread_ids or self.source_dir is None:
             return
-        source_db = self.source_dir / "sqlite-db" / "checkpoints.sqlite"
-        if not source_db.is_file():
-            self.report.warnings.append(f"no chat history database at {source_db}")
-            return
+        source_db = self.chat_history_source()
         target_db = self.target_data_dir / "sqlite-db" / "checkpoints.sqlite"
+        if source_db is None:
+            self.report.warnings.append(
+                f"no chat history database in {self.source_dir}/sqlite-db"
+            )
+            return
         if self.opts.dry_run:
             return
         target_db.parent.mkdir(parents=True, exist_ok=True)
@@ -389,9 +540,13 @@ class FilePlanner:
 
         with sqlite3.connect(target_db) as setup_conn:
             SqliteSaver(setup_conn).setup()
-        conn = sqlite3.connect(target_db)
+        conn = sqlite3.connect(f"file:{quote(str(target_db))}", uri=True)
         try:
-            conn.execute("ATTACH DATABASE ? AS src", (str(source_db),))
+            # Read-only: nothing is ever written to the person's old files.
+            conn.execute(
+                "ATTACH DATABASE ? AS src",
+                (f"file:{quote(str(source_db))}?mode=ro",),
+            )
             placeholders = ",".join("?" for _ in thread_ids)
             copied = conn.execute(
                 f"SELECT COUNT(DISTINCT thread_id) FROM src.checkpoints WHERE thread_id IN ({placeholders})",
@@ -577,7 +732,8 @@ async def _migrate(opts: Options, source: Any, target_query, report: Report) -> 
                 asset = new.get("asset") or {}
                 if isinstance(asset, dict) and asset.get("file_path"):
                     asset = dict(asset)
-                    asset["file_path"] = files.upload(str(asset["file_path"]))
+                    stored = files.upload(str(new["id"]), str(asset["file_path"]))
+                    _set_or_drop(asset, "file_path", stored)
                     new["asset"] = asset
             elif table in ("source_embedding", "source_insight"):
                 if _sid(new.get("source")) not in source_ids:
@@ -590,7 +746,11 @@ async def _migrate(opts: Options, source: Any, target_query, report: Report) -> 
                     )
             elif table == "episode":
                 new.pop("command", None)
-                _set_or_drop(new, "audio_file", files.audio(new.get("audio_file")))
+                _set_or_drop(
+                    new,
+                    "audio_file",
+                    files.audio(str(new["id"]), new.get("audio_file")),
+                )
                 for snapshot, keys in (
                     ("episode_profile", ("outline_llm", "transcript_llm")),
                     ("speaker_profile", ("voice_model",)),
@@ -623,6 +783,24 @@ async def _migrate(opts: Options, source: Any, target_query, report: Report) -> 
                 continue
             plan[table].append(_strip(row))
 
+    # ---- file paths from the legacy database: refuse what breaks the rules
+    if files.unsafe:
+        listing = "; ".join(
+            f"{record} ({reason}): {path!r}" for record, path, reason in files.unsafe
+        )
+        if not opts.drop_unsafe_files:
+            raise MigrationError(
+                "Refusing file paths in the source database that point outside "
+                f"its data folder: {listing}. Fix or remove these records, or "
+                "pass --drop-unsafe-files to import them without their files."
+            )
+        report.warnings.append(f"imported without their files: {listing}")
+    if plan.get("chat_session"):
+        try:
+            files.chat_history_source()
+        except UnsafePathError as e:
+            raise MigrationError(f"Refusing the chat history database: {e}") from e
+
     # ---- conflicts: never overwrite or adopt somebody else's record
     conflicts: List[str] = []
     to_insert: Dict[str, List[Dict[str, Any]]] = {}
@@ -651,6 +829,10 @@ async def _migrate(opts: Options, source: Any, target_query, report: Report) -> 
             + ", ".join(conflicts[:20])
             + (" ..." if len(conflicts) > 20 else "")
         )
+
+    files.assert_no_foreign_history(
+        [str(r["id"]) for r in to_insert.get("chat_session") or []]
+    )
 
     # ---- write: files first, so no record ever points at a missing copy
     files.apply()
@@ -721,6 +903,12 @@ def _parse_args(argv: Optional[List[str]]) -> Options:
     )
     parser.add_argument("--dry-run", action="store_true", help="plan and report only")
     parser.add_argument(
+        "--drop-unsafe-files",
+        action="store_true",
+        help="import records whose stored file path is unsafe without their "
+        "file, instead of failing the run",
+    )
+    parser.add_argument(
         "--skip-version-check",
         action="store_true",
         help="import even if the source is at another migration version",
@@ -744,6 +932,7 @@ def _parse_args(argv: Optional[List[str]]) -> Options:
         move_files=args.move_files,
         dry_run=args.dry_run,
         skip_version_check=args.skip_version_check,
+        drop_unsafe_files=args.drop_unsafe_files,
     )
 
 

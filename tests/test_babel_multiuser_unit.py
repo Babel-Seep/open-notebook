@@ -637,3 +637,93 @@ def test_with_owners_is_a_noop_when_off(monkeypatch):
     )
     result = asyncio.run(with_owners("transformation", [item]))
     assert "owner" not in result[0].model_dump()
+
+
+# ------------------------------------------------------------------ import: file paths
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        None,
+        "",
+        "a\x00b",
+        "/etc/passwd",
+        "C:/x",
+        "..",
+        "a/../b",
+        "./a",
+        "a//b",
+        "a/",
+        "..\\..\\x",
+    ],
+)
+def test_unsafe_relative_paths_are_refused(rel):
+    from open_notebook.babel.migrate_user import UnsafePathError, _safe_parts
+
+    with pytest.raises(UnsafePathError):
+        _safe_parts(rel)
+
+
+def test_safe_relative_paths():
+    from open_notebook.babel.migrate_user import _safe_parts
+
+    assert _safe_parts("episodes/e1/audio/a.mp3") == [
+        "episodes",
+        "e1",
+        "audio",
+        "a.mp3",
+    ]
+    assert _safe_parts("report (1).pdf") == ["report (1).pdf"]
+
+
+def test_files_are_only_taken_from_inside_the_data_folder(tmp_path):
+    from open_notebook.babel.migrate_user import UnsafePathError, _contained_file
+
+    root = tmp_path / "data"
+    (root / "uploads").mkdir(parents=True)
+    (root / "uploads" / "ok.pdf").write_bytes(b"ok")
+    outside = tmp_path / "secret"
+    outside.write_text("secret")
+    (root / "uploads" / "link.pdf").symlink_to(outside)
+    (root / "linkdir").symlink_to(tmp_path, target_is_directory=True)
+    (root / "uploads" / "folder").mkdir()
+
+    assert (
+        _contained_file(root, ["uploads", "ok.pdf"])
+        == root.resolve() / "uploads" / "ok.pdf"
+    )
+    assert _contained_file(root, ["uploads", "missing.pdf"]) is None
+    for parts in (
+        ["uploads", "link.pdf"],
+        ["linkdir", "secret"],
+        ["uploads", "folder"],
+    ):
+        with pytest.raises(UnsafePathError):
+            _contained_file(root, parts)
+
+
+def test_copies_never_follow_links_nor_overwrite(tmp_path):
+    from open_notebook.babel.migrate_user import _copy_nofollow
+
+    src = tmp_path / "src.pdf"
+    src.write_bytes(b"data")
+    link = tmp_path / "link.pdf"
+    link.symlink_to(src)
+    with pytest.raises(OSError):
+        _copy_nofollow(link, tmp_path / "out1.pdf", move=False)
+    _copy_nofollow(src, tmp_path / "out2.pdf", move=False)
+    assert (tmp_path / "out2.pdf").read_bytes() == b"data"
+    with pytest.raises(FileExistsError):
+        _copy_nofollow(src, tmp_path / "out2.pdf", move=False)
+    (tmp_path / "dangling").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(OSError):
+        _copy_nofollow(src, tmp_path / "dangling", move=False)
+    assert not (tmp_path / "elsewhere").exists()
+
+
+def test_unclassified_tables_are_reported():
+    from open_notebook.babel.schema import ALL_COVERED_TABLES, uncovered_tables
+
+    assert uncovered_tables(ALL_COVERED_TABLES) == []
+    assert uncovered_tables([*ALL_COVERED_TABLES, "future_table"]) == ["future_table"]

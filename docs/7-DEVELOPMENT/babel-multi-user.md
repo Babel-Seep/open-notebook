@@ -78,7 +78,7 @@ Every AI request the instance makes through Esperanto (chat, including the LangC
 ### Rules for code changes
 
 - In multi-user mode `db_connection()` refuses to run without a scope. A thread you start must carry the context: `executor.submit(contextvars.copy_context().run, fn)` (`asyncio.to_thread` already does).
-- New tables that hold a person's data must be added to `open_notebook/babel/schema.py`; until then users can't read them at all.
+- Every table must be classified in `open_notebook/babel/schema.py` (own, mixed, global or system): at startup the API refuses to run while the database has a table no rule covers, so a new upstream table can't slip in with permissive permissions.
 - Code that must write global records during a user request needs `with system_scope():` around that write, deliberately.
 
 ## Migrating a single-user database (once per person)
@@ -104,9 +104,11 @@ python -m open_notebook.babel.migrate_user --owner <uuid> \
   --source-file /migrate/person.surql --source-data-dir /migrate/person/data
 ```
 
-Other options: `--move-files` (move instead of copy), `--target-data-dir` / `--stored-data-dir` (when running outside the container: where the shared data folder is here, and where the API sees it, e.g. `/app/data`), `--skip-version-check`.
+Other options: `--move-files` (move instead of copy), `--drop-unsafe-files` (see below), `--target-data-dir` / `--stored-data-dir` (when running outside the container: where the shared data folder is here, and where the API sees it, e.g. `/app/data`), `--skip-version-check`.
 
 It copies the person's records with their ids and timestamps and `owner` set; maps transformations and podcast profiles identical to the shared defaults onto them and imports the others as the person's own (renamed `<name> (imported)` when a default has the name); re-points model links to the shared models with the same provider, name and type; clears job links; copies uploads to `users/<owner>/uploads` (re-pointing the sources), podcast audio to `users/<owner>/podcasts`, and the person's chat histories into the shared `sqlite-db/checkpoints.sqlite`. Global configuration is not imported. A rerun skips what is already there; a record id that belongs to somebody else aborts before anything is written. The JSON summary lists counts and warnings (missing files, orphans). Embeddings made with a different embedding model than the shared one need **Advanced → Rebuild embeddings** by that person.
+
+**The legacy database is untrusted.** Stored file paths are never followed as given: an upload is taken only from `<source-data-dir>/uploads/<file name>`, podcast audio only from `<source-data-dir>/podcasts/episodes/…` (just the referenced audio file), chat history only from `<source-data-dir>/sqlite-db/checkpoints.sqlite`; every path segment must be a plain name (no `..`, `.`, empty, absolute or NUL), nothing below `--source-data-dir` may be a symbolic link, and files are opened with `O_NOFOLLOW`. A record whose path breaks a rule makes the run fail before anything is written, naming the record; `--drop-unsafe-files` imports such records without their file instead. A new chat session whose id already has history in the shared checkpoint database (a deleted session's) is refused too.
 
 The source database must be at the same migration version as the shared one (start the old instance on the same Open Notebook version first).
 
