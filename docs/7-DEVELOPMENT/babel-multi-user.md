@@ -12,6 +12,7 @@ One shared Open Notebook instance for every Babel user, each person isolated fro
 | `BABEL_USER_JWT_KEY` (or `BABEL_USER_JWT_KEY_FILE`) | 64 to 1024 hex characters. The HS512 secret is the **ASCII text of this string** (not hex-decoded), as SurrealDB uses it. Same value in Babel's router, the API and the worker |
 | `OPEN_NOTEBOOK_PASSWORD` | must be **unset** (startup refuses otherwise) |
 | `SURREAL_URL`, `SURREAL_USER`, `SURREAL_PASSWORD`, `SURREAL_NAMESPACE`, `SURREAL_DATABASE` | as today. The system user must be able to define access methods on the database (OWNER role at database level or above) |
+| `BABEL_AI_RELAY_URL` | optional, comma-separated base URLs of Babel's AI relay (e.g. `https://relay.internal/v1`). When set, only AI requests to these URLs carry `X-Babel-Notebook-User`; unset, every AI request made through Esperanto does |
 | `CORS_ORIGINS` | optional, as upstream |
 
 ### Request header
@@ -39,6 +40,12 @@ Any other claim is refused, in particular `id`, `rl` and upper-case `NS`/`DB`/`A
 - Global configuration (models, credentials, default models, content settings, default transformation prompt): read-only. `POST/PUT/PATCH/DELETE` under `/api/models`, `/api/credentials`, `PUT /api/settings`, `PUT /api/transformations/default-prompt` → `403`.
 - Jobs: `GET /api/commands/jobs/{id}` only for their own jobs (`404` otherwise).
 
+In multi-user mode the list routes `GET /api/transformations`, `GET /api/episode-profiles` and `GET /api/speaker-profiles` add `owner` to each item: the Babel user id, or `null` for a shared default. With the system token they list everyone's, so Babel's provisioning can tell the defaults from people's own. Single-record responses and single-user mode keep upstream's shape (no `owner` key).
+
+### AI calls: who they are for
+
+Every AI request the instance makes through Esperanto (chat, including the LangChain clients Esperanto builds; embeddings; text-to-speech; speech-to-text), from the API and from the worker (podcast-creator and content-core included), carries **`X-Babel-Notebook-User: <owner>`** when it runs for a person: the request's or job's `sub`. System work sends no header. Babel's relay uses it to attribute usage, apply per-person limits and refuse deactivated people, so a deactivated person's queued jobs stop calling the AI. The header is set by an httpx request hook on the clients Esperanto creates (`open_notebook/babel/ai_attribution.py`), from the scope at the moment each request is sent. LangChain clients not built by Esperanto's OpenAI-style providers (Anthropic, Google) don't get it; the relay is OpenAI-compatible.
+
 `GET /api/babel/session` (multi-user mode only) returns `{multi_user, role, owner, global_config_read_only}`; the frontend uses it to show Models, Settings and the default prompt read-only.
 
 ## How it works
@@ -51,6 +58,8 @@ Any other claim is refused, in particular `id`, `rl` and upper-case `NS`/`DB`/`A
 | Jobs: owner in the job context, worker runs in the owner's scope, job status ownership | `open_notebook/babel/commands.py` (patches surreal-commands at import) |
 | Per-user files | `open_notebook/babel/paths.py`: `<DATA_FOLDER>/users/<owner>/uploads` and `.../podcasts` |
 | Session endpoint | `api/routers/babel.py` |
+| `X-Babel-Notebook-User` on AI calls | `open_notebook/babel/ai_attribution.py` (hook on Esperanto's httpx clients) |
+| `owner` in profile/transformation listings | `api/babel_owner.py` |
 | Frontend read-only pages | `frontend/src/components/babel/GlobalConfigReadOnly.tsx` |
 
 ### Tables
