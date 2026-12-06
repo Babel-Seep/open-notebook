@@ -67,6 +67,11 @@ Normative rules for working on the Python backend. Architecture and design ratio
 - No template inheritance/composition; templates are flat by design.
 - Templates are cached — restart the app after editing.
 
+## Babel multi-user mode (`open_notebook/babel/`)
+
+- Off unless `BABEL_MULTIUSER=1` ([babel-multi-user.md](../docs/7-DEVELOPMENT/babel-multi-user.md)). When on, `db_connection()` authenticates as the request's user and SurrealDB permissions do the isolation; it **refuses to run outside a user or system scope**. Threads you start must carry the context (`executor.submit(contextvars.copy_context().run, fn)`; `asyncio.to_thread` already does).
+- A new table holding a person's data must be added to `open_notebook/babel/schema.py`, or users can't read it.
+
 ## Environment knobs to know
 
 | Variable | Meaning |

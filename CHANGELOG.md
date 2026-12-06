@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Babel multi-user mode (Babel fork).** With `BABEL_MULTIUSER=1` one instance serves every Babel user: each request carries a short HS512 token signed by Babel (`BABEL_USER_JWT_KEY`), the API runs its database work as that person, and SurrealDB permissions keep everyone's notebooks, sources, notes, chats, podcasts, uploads and jobs private. Models, credentials and settings become shared and read-only for users (the Models, Settings and default-prompt pages show them read-only); Babel provisions them with a system token. Background jobs run with the permissions of the person who started them. `python -m open_notebook.babel.migrate_user` imports an existing single-user database for one person. Without the variable nothing changes. See [docs/7-DEVELOPMENT/babel-multi-user.md](docs/7-DEVELOPMENT/babel-multi-user.md) and ADR-BABEL-001
+
+### Fixed
+- The notebook and source chat graphs now pass context variables to the helper threads they start for model provisioning and context building
+
 ## [1.16.0] - 2026-11-29
 
 ### Added

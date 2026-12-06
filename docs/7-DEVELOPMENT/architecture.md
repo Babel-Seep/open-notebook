@@ -107,4 +107,4 @@ Example: `POST /api/sources` with `async_processing=true` (what the UI sends) sa
 
 ## Request path in the API
 
-`CORSMiddleware` → `MaxBodySizeMiddleware` (rejects bodies over `OPEN_NOTEBOOK_MAX_UPLOAD_SIZE_MB` with 413) → `PasswordAuthMiddleware` (Bearer password, if one is set) → router. Typed exceptions from anywhere below map to status codes in `api/main.py`; see [api-reference.md](api-reference.md#errors).
+`CORSMiddleware` → `MaxBodySizeMiddleware` (rejects bodies over `OPEN_NOTEBOOK_MAX_UPLOAD_SIZE_MB` with 413) → `PasswordAuthMiddleware` (Bearer password, if one is set) → router. In Babel's multi-user mode (`BABEL_MULTIUSER`), `BabelAuthMiddleware` takes the password middleware's place and each request's database work runs as its user ([babel-multi-user.md](babel-multi-user.md)). Typed exceptions from anywhere below map to status codes in `api/main.py`; see [api-reference.md](api-reference.md#errors).
