@@ -7,6 +7,7 @@ from loguru import logger
 from surreal_commands import CommandInput, CommandOutput, command
 
 from open_notebook.ai.models import DefaultModels
+from open_notebook.babel.paths import podcasts_folder as babel_podcasts_folder
 from open_notebook.config import PODCASTS_FOLDER
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.podcasts.audio_paths import to_relative_audio_path
@@ -409,7 +410,9 @@ async def generate_podcast_command(
         logger.info(f"Generated briefing (length: {len(briefing)} chars)")
 
         # 7. Create output directory using UUID for filesystem-safe paths
-        episode_dir_name, output_dir = build_episode_output_dir()
+        episode_dir_name, output_dir = build_episode_output_dir(
+            babel_podcasts_folder(PODCASTS_FOLDER)
+        )
         output_dir.mkdir(parents=True, exist_ok=True)
 
         logger.info(f"Created output directory: {output_dir}")

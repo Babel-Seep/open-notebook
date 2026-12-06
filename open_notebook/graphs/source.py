@@ -14,6 +14,7 @@ from loguru import logger
 from typing_extensions import Annotated, TypedDict
 
 from open_notebook.ai.models import Model, ModelManager
+from open_notebook.babel.paths import uploads_folder as babel_uploads_folder
 from open_notebook.config import UPLOADS_FOLDER
 from open_notebook.domain.content_settings import ContentSettings
 from open_notebook.domain.notebook import (
@@ -183,7 +184,7 @@ async def validate_content_state(content_state: Dict[str, Any]) -> None:
     """
     file_path = content_state.get("file_path")
     if file_path:
-        uploads_resolved = Path(UPLOADS_FOLDER).resolve()
+        uploads_resolved = Path(babel_uploads_folder(UPLOADS_FOLDER)).resolve()
         if not str(Path(file_path).resolve()).startswith(
             str(uploads_resolved) + os.sep
         ):

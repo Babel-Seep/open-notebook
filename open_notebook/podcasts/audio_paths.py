@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Optional, Union
 from urllib.parse import unquote, urlparse
 
+from open_notebook.babel.paths import podcasts_folder as babel_podcasts_folder
 from open_notebook.config import PODCASTS_FOLDER
 
 
@@ -33,7 +34,8 @@ def podcasts_root() -> Path:
     Computed on every call rather than at import time so tests can
     monkeypatch ``PODCASTS_FOLDER`` on this module.
     """
-    return Path(os.path.realpath(PODCASTS_FOLDER))
+    # Babel multi-user mode: the current user's own podcasts folder.
+    return Path(os.path.realpath(babel_podcasts_folder(PODCASTS_FOLDER)))
 
 
 def to_relative_audio_path(audio_path: Union[str, Path]) -> str:

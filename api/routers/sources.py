@@ -38,6 +38,7 @@ from api.models import (
     SourceUpdate,
 )
 from commands.source_commands import SourceProcessingInput
+from open_notebook.babel.paths import uploads_folder as babel_uploads_folder
 from open_notebook.config import UPLOADS_FOLDER
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.notebook import (
@@ -363,7 +364,7 @@ def generate_unique_filename(original_filename: str, upload_folder: str) -> str:
 def _write_uploaded_file(filename: str, content: bytes) -> str:
     """Sync filesystem work for save_uploaded_file() - run via asyncio.to_thread
     so a large upload doesn't block the event loop for other requests."""
-    file_path = generate_unique_filename(filename, UPLOADS_FOLDER)
+    file_path = generate_unique_filename(filename, babel_uploads_folder(UPLOADS_FOLDER))
     try:
         with open(file_path, "wb") as f:
             f.write(content)
@@ -681,7 +682,7 @@ async def _build_content_state(
                 detail="File upload or file_path is required for upload type",
             )
         # Validate file_path is within the uploads directory to prevent LFI
-        uploads_resolved = Path(UPLOADS_FOLDER).resolve()
+        uploads_resolved = Path(babel_uploads_folder(UPLOADS_FOLDER)).resolve()
         file_resolved = Path(final_file_path).resolve()
         if not str(file_resolved).startswith(str(uploads_resolved) + os.sep):
             raise HTTPException(
@@ -953,7 +954,7 @@ async def _resolve_source_file(source_id: str) -> tuple[str, str]:
     if not file_path:
         raise HTTPException(status_code=404, detail="Source has no file to download")
 
-    safe_root = os.path.realpath(UPLOADS_FOLDER)
+    safe_root = os.path.realpath(babel_uploads_folder(UPLOADS_FOLDER))
     resolved_path = os.path.realpath(file_path)
 
     if resolved_path != safe_root and not resolved_path.startswith(safe_root + os.sep):
@@ -974,7 +975,7 @@ def _is_source_file_available(source: Source) -> Optional[bool]:
         return None
 
     file_path = source.asset.file_path
-    safe_root = os.path.realpath(UPLOADS_FOLDER)
+    safe_root = os.path.realpath(babel_uploads_folder(UPLOADS_FOLDER))
     resolved_path = os.path.realpath(file_path)
 
     if resolved_path != safe_root and not resolved_path.startswith(safe_root + os.sep):

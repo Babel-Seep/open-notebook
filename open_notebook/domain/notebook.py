@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from surreal_commands import submit_command
 from surrealdb import RecordID
 
+from open_notebook.babel.paths import may_remove_upload as babel_may_remove_upload
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.base import ObjectModel
 from open_notebook.exceptions import (
@@ -734,7 +735,11 @@ class Source(ObjectModel):
 
         # Remove the uploaded file only once the database records are gone,
         # so a failed delete never leaves a source pointing to a missing file.
-        if self.asset and self.asset.file_path:
+        if (
+            self.asset
+            and self.asset.file_path
+            and babel_may_remove_upload(self.asset.file_path)
+        ):
             file_path = Path(self.asset.file_path)
             if file_path.exists():
                 try:
