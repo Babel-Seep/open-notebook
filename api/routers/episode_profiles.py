@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from loguru import logger
 from pydantic import BaseModel, Field
 
+from api.babel_owner import BabelOwnerMixin, with_owners
 from open_notebook.database.repository import repo_query
 from open_notebook.exceptions import (
     InvalidInputError,
@@ -16,7 +17,7 @@ from open_notebook.podcasts.models import EpisodeProfile, SpeakerProfile
 router = APIRouter()
 
 
-class EpisodeProfileResponse(BaseModel):
+class EpisodeProfileResponse(BabelOwnerMixin):
     id: str
     name: str
     description: str
@@ -101,12 +102,13 @@ async def list_episode_profiles():
     try:
         profiles = await EpisodeProfile.get_all(order_by="name asc")
         speaker_names = await _speaker_names_by_id()
-        return [
+        responses = [
             _profile_to_response(
                 p, speaker_names.get(p.speaker_config) if p.speaker_config else None
             )
             for p in profiles
         ]
+        return await with_owners("episode_profile", responses)
     except HTTPException:
         raise
     except OpenNotebookError:

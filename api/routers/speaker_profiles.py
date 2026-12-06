@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from loguru import logger
 from pydantic import BaseModel, Field
 
+from api.babel_owner import BabelOwnerMixin, with_owners
 from open_notebook.ai.models import Model
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.exceptions import (
@@ -18,7 +19,7 @@ from open_notebook.podcasts.models import SpeakerProfile
 router = APIRouter()
 
 
-class SpeakerProfileResponse(BaseModel):
+class SpeakerProfileResponse(BabelOwnerMixin):
     id: str
     name: str
     description: str
@@ -58,7 +59,8 @@ async def list_speaker_profiles():
     """List all available speaker profiles"""
     try:
         profiles = await SpeakerProfile.get_all(order_by="name asc")
-        return [_profile_to_response(p) for p in profiles]
+        responses = [_profile_to_response(p) for p in profiles]
+        return await with_owners("speaker_profile", responses)
     except HTTPException:
         raise
     except OpenNotebookError:

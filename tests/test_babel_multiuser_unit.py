@@ -459,3 +459,181 @@ def test_access_statement_is_a_record_access_method():
     assert (
         "$token.babel_role != NONE" in stmt and "string::is::uuid($token.sub)" in stmt
     )
+
+
+# ------------------------------------------------------------------ AI relay attribution
+
+RELAY = "http://relay.test:8080/v1"
+
+
+def _fake_response(request):
+    import httpx
+
+    body: dict
+    path = request.url.path
+    if path.endswith("/embeddings"):
+        body = {
+            "object": "list",
+            "model": "m",
+            "data": [{"object": "embedding", "index": 0, "embedding": [0.1, 0.2]}],
+            "usage": {"prompt_tokens": 1, "total_tokens": 1},
+        }
+        return httpx.Response(200, json=body, request=request)
+    if path.endswith("/chat/completions"):
+        body = {
+            "id": "c",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "m",
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": "ok"},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+        }
+        return httpx.Response(200, json=body, request=request)
+    if path.endswith("/audio/speech"):
+        return httpx.Response(
+            200, content=b"ID3", headers={"content-type": "audio/mpeg"}, request=request
+        )
+    return httpx.Response(404, request=request)
+
+
+@pytest.fixture
+def relay_capture(monkeypatch):
+    """Capture every request Esperanto (and its LangChain clients) sends."""
+    import httpx
+
+    from open_notebook.babel.ai_attribution import install_ai_attribution
+
+    install_ai_attribution()
+    sent = []
+
+    def sync_send(self, request, *args, **kwargs):
+        sent.append(request)
+        return _fake_response(request)
+
+    async def async_send(self, request, *args, **kwargs):
+        sent.append(request)
+        return _fake_response(request)
+
+    monkeypatch.setattr(httpx.Client, "_send_single_request", sync_send)
+    monkeypatch.setattr(httpx.AsyncClient, "_send_single_request", async_send)
+    return sent
+
+
+def _calls(owner_scope):
+    """Embedding, LangChain chat (async and sync) and TTS through Esperanto."""
+    from esperanto import AIFactory
+
+    config = {"base_url": RELAY, "api_key": "k"}
+
+    async def run():
+        with owner_scope():
+            embedder = AIFactory.create_embedding("openai-compatible", "e", config)
+            await embedder.aembed(["hello"])
+            chat = AIFactory.create_language(
+                "openai-compatible", "m", config
+            ).to_langchain()
+            await chat.ainvoke("hi")
+            await asyncio.to_thread(chat.invoke, "hi")
+            tts = AIFactory.create_text_to_speech("openai-compatible", "t", config)
+            await tts.agenerate_speech("hi", voice="alloy")
+
+    asyncio.run(run())
+
+
+def test_relay_requests_carry_the_user(multiuser, relay_capture):
+    from open_notebook.babel.ai_attribution import HEADER
+    from open_notebook.babel.context import user_scope
+
+    _calls(lambda: user_scope(OWNER))
+    paths = {r.url.path for r in relay_capture}
+    assert {"/v1/embeddings", "/v1/chat/completions", "/v1/audio/speech"} <= paths
+    assert all(r.headers.get(HEADER) == OWNER for r in relay_capture), [
+        (r.url.path, r.headers.get(HEADER)) for r in relay_capture
+    ]
+
+
+def test_system_work_sends_no_user(multiuser, relay_capture):
+    from open_notebook.babel.ai_attribution import HEADER
+    from open_notebook.babel.context import system_scope
+
+    _calls(system_scope)
+    assert relay_capture and all(HEADER not in r.headers for r in relay_capture)
+
+
+def test_only_the_configured_relay_gets_the_user(multiuser, relay_capture, monkeypatch):
+    from open_notebook.babel.ai_attribution import HEADER
+    from open_notebook.babel.context import user_scope
+
+    monkeypatch.setenv("BABEL_AI_RELAY_URL", "https://other.example/v1")
+    _calls(lambda: user_scope(OWNER))
+    assert relay_capture and all(HEADER not in r.headers for r in relay_capture)
+    relay_capture.clear()
+    monkeypatch.setenv(
+        "BABEL_AI_RELAY_URL", "https://other.example/v1, http://relay.test:8080/v1"
+    )
+    _calls(lambda: user_scope(OWNER))
+    assert all(r.headers.get(HEADER) == OWNER for r in relay_capture)
+
+
+def test_attribution_is_inert_when_off(monkeypatch, relay_capture):
+    import contextlib
+
+    from open_notebook.babel.ai_attribution import HEADER
+
+    monkeypatch.delenv("BABEL_MULTIUSER", raising=False)
+    _calls(contextlib.nullcontext)
+    assert relay_capture and all(HEADER not in r.headers for r in relay_capture)
+
+
+# ------------------------------------------------------------------ owner in listings
+
+
+def test_owner_is_only_serialized_when_a_list_route_sets_it():
+    from api.models import TransformationResponse
+
+    base = dict(
+        id="transformation:x",
+        name="n",
+        title="t",
+        description="d",
+        prompt="p",
+        apply_default=False,
+        created="c",
+        updated="u",
+    )
+    upstream = TransformationResponse(**base)
+    assert (
+        "owner" not in upstream.model_dump()
+        and "owner" not in upstream.model_dump_json()
+    )
+    shared = TransformationResponse(**base)
+    shared.owner = None
+    assert shared.model_dump()["owner"] is None
+    own = TransformationResponse(**base)
+    own.owner = OWNER
+    assert json.loads(own.model_dump_json())["owner"] == OWNER
+
+
+def test_with_owners_is_a_noop_when_off(monkeypatch):
+    from api.babel_owner import with_owners
+    from api.models import TransformationResponse
+
+    monkeypatch.delenv("BABEL_MULTIUSER", raising=False)
+    item = TransformationResponse(
+        id="transformation:x",
+        name="n",
+        title="t",
+        description="d",
+        prompt="p",
+        apply_default=False,
+        created="c",
+        updated="u",
+    )
+    result = asyncio.run(with_owners("transformation", [item]))
+    assert "owner" not in result[0].model_dump()

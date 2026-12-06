@@ -3,6 +3,7 @@ from typing import List
 from fastapi import APIRouter, HTTPException
 from loguru import logger
 
+from api.babel_owner import with_owners
 from api.models import (
     DefaultPromptResponse,
     DefaultPromptUpdate,
@@ -40,10 +41,11 @@ async def get_transformations():
     try:
         transformations = await Transformation.get_all(order_by="name asc")
 
-        return [
+        responses = [
             _transformation_response(transformation)
             for transformation in transformations
         ]
+        return await with_owners("transformation", responses)
     except HTTPException:
         raise
     except OpenNotebookError:

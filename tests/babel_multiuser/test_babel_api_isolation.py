@@ -683,3 +683,34 @@ async def test_schema_reapplies_on_restart(mu: MultiUserEnv):
         r = await c.get("/api/notebooks", headers=mu.headers(USER_B))
         assert r.status_code == 200
         assert "quasar" not in r.text
+
+
+async def test_listings_show_who_owns_profiles_and_transformations(
+    mu: MultiUserEnv, world: Dict[str, Any]
+):
+    system = {"Authorization": f"Bearer {mu.system_token()}"}
+    async with client(mu) as c:
+        mine = (await c.get("/api/transformations", headers=mu.headers(USER_A))).json()
+        owners = {t["id"]: t["owner"] for t in mine}
+        assert owners[world["transformation"]] == USER_A
+        assert sum(1 for o in owners.values() if o is None) >= 6  # shared defaults
+        theirs = (
+            await c.get("/api/transformations", headers=mu.headers(USER_B))
+        ).json()
+        assert world["transformation"] not in {t["id"] for t in theirs}
+        everything = (await c.get("/api/transformations", headers=system)).json()
+        assert {t["id"]: t["owner"] for t in everything}[
+            world["transformation"]
+        ] == USER_A
+        for path in ["/api/episode-profiles", "/api/speaker-profiles"]:
+            listed = (await c.get(path, headers=system)).json()
+            assert listed and all("owner" in p for p in listed), path
+            assert any(p["owner"] is None for p in listed), path
+        # Single-record responses keep upstream's shape
+        one = (
+            await c.get(
+                f"/api/transformations/{world['transformation']}",
+                headers=mu.headers(USER_A),
+            )
+        ).json()
+        assert "owner" not in one
