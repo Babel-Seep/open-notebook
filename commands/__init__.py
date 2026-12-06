@@ -14,6 +14,12 @@ from open_notebook.database.repository import apply_database_defaults
 
 apply_database_defaults()
 
+# Babel multi-user mode (BABEL_MULTIUSER, open_notebook/babel): jobs carry
+# their owner and run with that user's database permissions.
+import open_notebook.babel as babel_multiuser
+
+babel_multiuser.install()
+
 from .embedding_commands import (
     embed_insight_command,
     embed_note_command,

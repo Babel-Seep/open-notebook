@@ -16,6 +16,12 @@ from open_notebook.database.repository import apply_database_defaults
 
 apply_database_defaults()
 
+# Babel multi-user mode (BABEL_MULTIUSER, open_notebook/babel): validates the
+# configuration and patches surreal-commands before any router imports it.
+import open_notebook.babel as babel_multiuser
+
+babel_multiuser.install()
+
 import asyncio
 import os
 from contextlib import asynccontextmanager
@@ -26,6 +32,8 @@ from loguru import logger
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.auth import PasswordAuthMiddleware
+from api.babel_auth import BabelAuthMiddleware
+from api.babel_auth import verify_command_hooks as verify_babel_command_hooks
 from api.cors import (
     LOCALHOST_ORIGIN_REGEX,
     SameHostCORSMiddleware,
@@ -55,7 +63,10 @@ from api.routers import (
     speaker_profiles,
     transformations,
 )
+from api.routers import babel as babel_router
 from api.routers import commands as commands_router
+from open_notebook.babel.context import system_scope as babel_system_scope
+from open_notebook.babel.schema import apply_schema as apply_babel_schema
 from open_notebook.database.async_migrate import AsyncMigrationManager
 from open_notebook.exceptions import (
     AuthenticationError,
@@ -248,7 +259,10 @@ async def lifespan(app: FastAPI):
 
     # Security check: Password. Auth is off without it, which is fine on your
     # own machine but not on anything reachable from a network.
-    if not get_secret_from_env("OPEN_NOTEBOOK_PASSWORD"):
+    if (
+        not get_secret_from_env("OPEN_NOTEBOOK_PASSWORD")
+        and not babel_multiuser.is_multiuser_enabled()
+    ):
         logger.warning(
             "OPEN_NOTEBOOK_PASSWORD not set. Authentication is disabled: anyone "
             "who can reach the API or the UI can use the app and its stored "
@@ -260,7 +274,11 @@ async def lifespan(app: FastAPI):
     # Run database migrations
 
     try:
-        await _run_database_migrations()
+        with babel_system_scope():
+            await _run_database_migrations()
+            if babel_multiuser.is_multiuser_enabled():
+                verify_babel_command_hooks()
+                await apply_babel_schema()
     except Exception as e:
         logger.error(f"CRITICAL: Database migration failed: {str(e)}")
         logger.exception(e)
@@ -302,18 +320,22 @@ else:
 
 # Add password authentication middleware first
 # Exclude /api/auth/status and /api/config from authentication
-app.add_middleware(
-    PasswordAuthMiddleware,
-    excluded_paths=[
-        "/",
-        "/health",
-        "/docs",
-        "/openapi.json",
-        "/redoc",
-        "/api/auth/status",
-        "/api/config",
-    ],
-)
+if babel_multiuser.is_multiuser_enabled():
+    # Babel user tokens replace the password (api/babel_auth.py)
+    app.add_middleware(BabelAuthMiddleware)
+else:
+    app.add_middleware(
+        PasswordAuthMiddleware,
+        excluded_paths=[
+            "/",
+            "/health",
+            "/docs",
+            "/openapi.json",
+            "/redoc",
+            "/api/auth/status",
+            "/api/config",
+        ],
+    )
 
 # Reject oversized request bodies before they reach auth or routing - added
 # after PasswordAuthMiddleware (so it wraps around it) so a too-large request
@@ -483,6 +505,8 @@ app.include_router(credentials.router, prefix="/api", tags=["credentials"])
 app.include_router(providers.router, prefix="/api", tags=["providers"])
 app.include_router(capabilities.router, prefix="/api", tags=["capabilities"])
 app.include_router(languages.router, prefix="/api", tags=["languages"])
+if babel_multiuser.is_multiuser_enabled():
+    app.include_router(babel_router.router, prefix="/api", tags=["babel"])
 
 
 @app.get("/")

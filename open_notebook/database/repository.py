@@ -8,6 +8,7 @@ from loguru import logger
 from surrealdb import AsyncSurreal, RecordID  # type: ignore
 from surrealdb.data.types.table import Table  # type: ignore
 
+from open_notebook.babel.context import current_db_token
 from open_notebook.exceptions import DatabaseOperationError
 from open_notebook.utils.proxy import ensure_internal_no_proxy
 
@@ -115,13 +116,20 @@ def ensure_record_id(value: Union[str, RecordID]) -> RecordID:
 
 @asynccontextmanager
 async def db_connection():
+    # Babel multi-user mode (open_notebook/babel): in a user scope the
+    # connection authenticates with that user's token, so SurrealDB
+    # permissions bound every query. None = upstream's system sign-in.
+    user_token = current_db_token()
     db = AsyncSurreal(get_database_url())
-    await db.signin(
-        {
-            "username": os.environ.get("SURREAL_USER"),
-            "password": get_database_password(),
-        }
-    )
+    if user_token:
+        await db.authenticate(user_token)
+    else:
+        await db.signin(
+            {
+                "username": os.environ.get("SURREAL_USER"),
+                "password": get_database_password(),
+            }
+        )
     await db.use(get_database_namespace(), get_database_name())
     try:
         yield db
