@@ -263,3 +263,81 @@ async def test_minted_worker_tokens_are_valid_short_user_tokens(seeded: MultiUse
     )
     assert claims["sub"] == USER_A and claims["ac"] == "babel_user"
     assert 0 < claims["exp"] - time.time() <= 300
+
+
+async def test_worker_ai_calls_are_attributed_to_the_job_owner(
+    seeded: MultiUserEnv, monkeypatch: pytest.MonkeyPatch
+):
+    """Babel provisions an OpenAI-compatible relay with the system token; a
+    job then calls it with X-Babel-Notebook-User set to the job's owner."""
+    import httpx
+
+    from open_notebook.babel.ai_attribution import HEADER
+    from open_notebook.babel.context import system_scope, user_scope
+
+    relay = "http://127.0.0.1:18999/v1"
+    system = {"Authorization": f"Bearer {seeded.system_token()}"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=seeded.app), base_url="http://t"
+    ) as c:
+        r = await c.post(
+            "/api/credentials",
+            headers=system,
+            json={
+                "name": "Babel relay",
+                "provider": "openai_compatible",
+                "modalities": ["embedding"],
+                "api_key": "relay-key",
+                "base_url": relay,
+            },
+        )
+        assert r.status_code == 201, r.text
+        r = await c.post(
+            "/api/models",
+            headers=system,
+            json={
+                "name": "relay-embed",
+                "provider": "openai_compatible",
+                "type": "embedding",
+                "credential": r.json()["id"],
+            },
+        )
+        assert r.status_code == 200, r.text
+        r = await c.put(
+            "/api/models/defaults",
+            headers=system,
+            json={"default_embedding_model": r.json()["id"]},
+        )
+        assert r.status_code == 200, r.text
+
+    sent: list = []
+
+    async def fake_send(self, request, *args, **kwargs):
+        sent.append(request)
+        body = {
+            "object": "list",
+            "model": "relay-embed",
+            "data": [{"object": "embedding", "index": 0, "embedding": [0.5, 0.5]}],
+            "usage": {"prompt_tokens": 1, "total_tokens": 1},
+        }
+        return httpx.Response(200, json=body, request=request)
+
+    monkeypatch.setattr(httpx.AsyncClient, "_send_single_request", fake_send)
+
+    with user_scope(USER_A):
+        job = submit("embed_note", {"note_id": "note:a_note"})
+    result = await run_like_the_worker(seeded, job)
+    assert result["status"] == "completed", result
+    relay_calls = [r for r in sent if str(r.url).startswith(relay)]
+    assert relay_calls and all(r.headers.get(HEADER) == USER_A for r in relay_calls)
+    assert rows(await seeded.sys_query("SELECT VALUE embedding FROM note:a_note")) == [
+        [0.5, 0.5]
+    ]
+
+    sent.clear()
+    with system_scope():
+        job = submit("embed_note", {"note_id": "note:a_note"})
+    result = await run_like_the_worker(seeded, job)
+    assert result["status"] == "completed", result
+    relay_calls = [r for r in sent if str(r.url).startswith(relay)]
+    assert relay_calls and all(HEADER not in r.headers for r in relay_calls)

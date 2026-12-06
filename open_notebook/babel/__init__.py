@@ -25,9 +25,11 @@ def install() -> None:
     if _installed or not is_multiuser_enabled():
         return
     validate_settings()
+    from open_notebook.babel.ai_attribution import install_ai_attribution
     from open_notebook.babel.commands import install_command_hooks
 
     install_command_hooks()
+    install_ai_attribution()
     _installed = True
 
 
