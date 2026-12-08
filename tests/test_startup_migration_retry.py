@@ -114,6 +114,7 @@ async def test_lifespan_does_not_retry_real_migration_errors(
 
 async def _run_lifespan_capturing_warnings(monkeypatch) -> list[str]:
     monkeypatch.setattr(api_main, "_run_database_migrations", AsyncMock())
+    monkeypatch.setattr(api_main, "apply_study_schema", AsyncMock())
     warnings: list[str] = []
     sink_id = api_main.logger.add(
         lambda m: warnings.append(m.record["message"]), level="WARNING"

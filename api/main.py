@@ -61,6 +61,7 @@ from api.routers import (
     source_chat,
     sources,
     speaker_profiles,
+    study,
     transformations,
 )
 from api.routers import babel as babel_router
@@ -80,6 +81,7 @@ from open_notebook.exceptions import (
     RateLimitError,
     UnsupportedTypeException,
 )
+from open_notebook.study.schema import apply_study_schema
 from open_notebook.utils.encryption import DEFAULT_ENCRYPTION_KEY, get_secret_from_env
 
 
@@ -276,6 +278,9 @@ async def lifespan(app: FastAPI):
     try:
         with babel_system_scope():
             await _run_database_migrations()
+            # study plans' tables: outside the numbered migrations, before the
+            # Babel schema classifies them (open_notebook/study/schema.py)
+            await apply_study_schema()
             if babel_multiuser.is_multiuser_enabled():
                 verify_babel_command_hooks()
                 await apply_babel_schema()
@@ -505,6 +510,7 @@ app.include_router(credentials.router, prefix="/api", tags=["credentials"])
 app.include_router(providers.router, prefix="/api", tags=["providers"])
 app.include_router(capabilities.router, prefix="/api", tags=["capabilities"])
 app.include_router(languages.router, prefix="/api", tags=["languages"])
+app.include_router(study.router, prefix="/api", tags=["study"])
 if babel_multiuser.is_multiuser_enabled():
     app.include_router(babel_router.router, prefix="/api", tags=["babel"])
 

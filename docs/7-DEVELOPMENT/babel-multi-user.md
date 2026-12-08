@@ -66,7 +66,7 @@ Every AI request the instance makes through Esperanto (chat, including the LangC
 
 | Kind | Tables | User token |
 |---|---|---|
-| Own data | `notebook`, `source`, `source_embedding`, `source_insight`, `note`, `chat_session`, `episode` | select/update/delete where `owner = $token.sub`; create only with that owner (chunks and insights only under an own source) |
+| Own data | `notebook`, `source`, `source_embedding`, `source_insight`, `note`, `chat_session`, `episode`, `study_plan`, `study_course`, `study_topic`, `study_session` | select/update/delete where `owner = $token.sub`; create only with that owner (chunks and insights only under an own source; a course only in an own plan and linked only to an own notebook — on update too; a topic only under an own course of the same plan; a session only on an own plan, course and topic that belong together) |
 | Own edges | `reference`, `artifact`, `refers_to` | same, and create only between two own records |
 | Mixed | `transformation`, `episode_profile`, `speaker_profile` | select defaults (owner NONE) and own; write own only. Profile names unique per owner |
 | Global, read-only | `model`, `credential`, `open_notebook` (default models, default prompts, content settings, legacy provider configs) | select only |
