@@ -41,6 +41,11 @@ USER_TABLES: List[str] = [
     "note",
     "chat_session",
     "episode",
+    # study plans (open_notebook/study): plan -> courses -> topics, sessions
+    "study_plan",
+    "study_course",
+    "study_topic",
+    "study_session",
 ]
 
 # Graph edges between a person's records (RELATE in -> edge -> out).
@@ -84,6 +89,29 @@ _OWN = "owner = $token.sub"
 _CREATE_PARENT_CHECKS: Dict[str, str] = {
     "source_embedding": " AND source.owner = $token.sub",
     "source_insight": " AND source.owner = $token.sub",
+    # a course only in an own plan, linked (if at all) to an own notebook
+    "study_course": (
+        " AND plan.owner = $token.sub"
+        " AND (notebook = NONE OR notebook.owner = $token.sub)"
+    ),
+    # a topic only under an own course of the same own plan
+    "study_topic": (
+        " AND plan.owner = $token.sub AND course.owner = $token.sub"
+        " AND course.plan = plan"
+    ),
+    # a session only in an own plan, on (if any) an own course of that plan and
+    # an own topic of that course
+    "study_session": (
+        " AND plan.owner = $token.sub"
+        " AND (course = NONE OR (course.owner = $token.sub AND course.plan = plan))"
+        " AND (topic = NONE OR (topic.owner = $token.sub AND topic.course = course))"
+    ),
+}
+
+# On update, links a person may change must still point at their own rows
+# (the parent links themselves are READONLY in open_notebook/study/schema.py).
+_UPDATE_CHECKS: Dict[str, str] = {
+    "study_course": " AND (notebook = NONE OR notebook.owner = $token.sub)",
 }
 _RELATION_CHECK = " AND in.owner = $token.sub AND out.owner = $token.sub"
 
@@ -105,6 +133,13 @@ def table_permissions() -> Dict[str, str]:
     perms: Dict[str, str] = {}
     for table in USER_TABLES:
         create_check = _OWN + _CREATE_PARENT_CHECKS.get(table, "")
+        if table in _UPDATE_CHECKS:
+            perms[table] = (
+                f"PERMISSIONS FOR select, delete WHERE {_OWN} "
+                f"FOR update WHERE {_OWN}{_UPDATE_CHECKS[table]} "
+                f"FOR create WHERE {create_check}"
+            )
+            continue
         perms[table] = (
             f"PERMISSIONS FOR select, update, delete WHERE {_OWN} "
             f"FOR create WHERE {create_check}"

@@ -16,6 +16,7 @@ async def test_lifespan_warns_for_public_key_and_missing_password(monkeypatch):
     }
     monkeypatch.setattr(api_main, "get_secret_from_env", values.get)
     monkeypatch.setattr(api_main, "_run_database_migrations", AsyncMock())
+    monkeypatch.setattr(api_main, "apply_study_schema", AsyncMock())
     warnings: list[str] = []
     monkeypatch.setattr(api_main.logger, "warning", warnings.append)
 
@@ -39,6 +40,7 @@ async def test_lifespan_does_not_warn_for_custom_file_loaded_secrets(
     monkeypatch.setenv("OPEN_NOTEBOOK_ENCRYPTION_KEY_FILE", str(key_file))
     monkeypatch.setenv("OPEN_NOTEBOOK_PASSWORD_FILE", str(password_file))
     monkeypatch.setattr(api_main, "_run_database_migrations", AsyncMock())
+    monkeypatch.setattr(api_main, "apply_study_schema", AsyncMock())
     warnings: list[str] = []
     monkeypatch.setattr(api_main.logger, "warning", warnings.append)
 

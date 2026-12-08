@@ -35,4 +35,7 @@ export const QUERY_KEYS = {
   episodeProfiles: ['podcasts', 'episode-profiles'] as const,
   speakerProfiles: ['podcasts', 'speaker-profiles'] as const,
   languages: ['languages'] as const,
+  studyPlans: ['study', 'plans'] as const,
+  studyPlan: (id: string) => ['study', 'plans', id] as const,
+  studySessions: (planId: string) => ['study', 'sessions', planId] as const,
 }
