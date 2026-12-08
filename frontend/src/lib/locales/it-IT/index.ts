@@ -266,6 +266,9 @@ export const itIT = {
     lastViewed: "Visto {{time}}",
   },
   sources: {
+    openInEditor: "Apri nell'editor",
+    editorLoading: "Apertura del documento…",
+    editorFailed: "Impossibile aprire il documento nell'editor.",
     newSource: "Nuova fonte",
     bulkContext: "Contesto",
     includeAllInContext: "Includi tutte nel contesto",

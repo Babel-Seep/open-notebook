@@ -266,6 +266,9 @@ export const ptBR = {
     lastViewed: "Visto {{time}}",
   },
   sources: {
+    openInEditor: "Abrir no editor",
+    editorLoading: "A abrir o documento…",
+    editorFailed: "Não foi possível abrir o documento no editor.",
     newSource: "Nova Fonte",
     bulkContext: "Contexto",
     includeAllInContext: "Incluir todas no contexto",

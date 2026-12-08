@@ -266,6 +266,9 @@ export const plPL = {
     lastViewed: "Wyświetlono {{time}}",
   },
   sources: {
+    openInEditor: "Otwórz w edytorze",
+    editorLoading: "Otwieranie dokumentu…",
+    editorFailed: "Nie udało się otworzyć dokumentu w edytorze.",
     newSource: "Nowe źródło",
     bulkContext: "Kontekst",
     includeAllInContext: "Uwzględnij wszystkie w kontekście",

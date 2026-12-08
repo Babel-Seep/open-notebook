@@ -266,6 +266,9 @@ export const frFR = {
     lastViewed: "Consulté {{time}}",
   },
   sources: {
+    openInEditor: "Ouvrir dans l'éditeur",
+    editorLoading: "Ouverture du document…",
+    editorFailed: "Impossible d'ouvrir le document dans l'éditeur.",
     newSource: "Nouvelle Source",
     bulkContext: "Contexte",
     includeAllInContext: "Tout inclure dans le contexte",

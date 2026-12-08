@@ -266,6 +266,9 @@ export const bnIN = {
     lastViewed: "{{time}} দেখা হয়েছে",
   },
   sources: {
+    openInEditor: "এডিটরে খুলুন",
+    editorLoading: "নথি খোলা হচ্ছে…",
+    editorFailed: "এডিটরে নথিটি খোলা যায়নি।",
     newSource: "নতুন উৎস",
     bulkContext: "প্রসঙ্গ",
     includeAllInContext: "সবগুলো প্রসঙ্গে যোগ করুন",

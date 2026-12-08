@@ -266,6 +266,9 @@ export const caES = {
     lastViewed: "Vist {{time}}",
   },
   sources: {
+    openInEditor: "Obre a l'editor",
+    editorLoading: "S'està obrint el document…",
+    editorFailed: "No s'ha pogut obrir el document a l'editor.",
     newSource: "Font nova",
     bulkContext: "Context",
     includeAllInContext: "Inclou-les totes al context",

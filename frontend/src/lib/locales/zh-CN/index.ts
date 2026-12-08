@@ -266,6 +266,9 @@ export const zhCN = {
     lastViewed: "查看于 {{time}}",
   },
   sources: {
+    openInEditor: "在编辑器中打开",
+    editorLoading: "正在打开文档…",
+    editorFailed: "无法在编辑器中打开文档。",
     newSource: "新建来源",
     bulkContext: "上下文",
     includeAllInContext: "全部加入上下文",
