@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isOfficeFile, officeEnabled, officeSettings } from './office'
+import { isOfficeFile, officeEnabled, officeOpenUrl } from './office'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -19,16 +19,23 @@ describe('office', () => {
     expect(await officeEnabled()).toBe(true)
   })
 
-  it('accepts an editor script only from /office/', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({ config: {}, api: 'https://evil.example/api.js' }), { status: 200 }))
-    )
-    await expect(officeSettings('source:a')).rejects.toThrow()
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({ config: { a: 1 }, api: '/office/web-apps/api.js' }), { status: 200 }))
-    )
-    expect(await officeSettings('source:a')).toEqual({ config: { a: 1 }, api: '/office/web-apps/api.js' })
+  it("opens only the editor's own sign-in page on another https address", async () => {
+    const answer = (url: string) =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(new Response(JSON.stringify({ url }), { status: 200 }))
+      )
+    answer('https://office.example.com/__office/editor#tkt')
+    expect(await officeOpenUrl('source:a')).toBe('https://office.example.com/__office/editor#tkt')
+    for (const bad of [
+      'javascript:alert(1)',
+      'https://office.example.com/other#tkt',
+      'https://office.example.com/__office/editor',
+      `${window.location.origin}/__office/editor#tkt`,
+      'http://office.example.com/__office/editor#tkt',
+    ]) {
+      answer(bad)
+      await expect(officeOpenUrl('source:a'), bad).rejects.toThrow()
+    }
   })
 })

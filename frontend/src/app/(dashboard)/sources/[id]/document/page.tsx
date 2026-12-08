@@ -9,38 +9,32 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { useSource } from '@/lib/hooks/use-sources'
 import { useTranslation } from '@/lib/hooks/use-translation'
-import { loadOfficeApi, officeSettings } from '@/lib/office'
+import { officeOpenUrl } from '@/lib/office'
 
-const EDITOR_ID = 'office-editor'
+// The editor's own address may not navigate this page, nor run anything outside its frame (no top navigation).
+const SANDBOX =
+  'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals'
 
 export default function SourceDocumentPage() {
   const { t } = useTranslation()
   const params = useParams()
   const sourceId = params?.id ? decodeURIComponent(params.id as string) : ''
   const { data: source } = useSource(sourceId)
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const [detail, setDetail] = useState('')
+  const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
 
   useEffect(() => {
     if (!sourceId) return
     let cancelled = false
-    let editor: { destroyEditor?: () => void } | null = null
-    ;(async () => {
-      try {
-        const { config, api } = await officeSettings(sourceId)
-        const docs = await loadOfficeApi(api)
-        if (cancelled) return
-        editor = new docs.DocEditor(EDITOR_ID, config)
-        setState('ready')
-      } catch (e) {
-        if (cancelled) return
-        setDetail(e instanceof Error ? e.message : '')
-        setState('failed')
-      }
-    })()
+    officeOpenUrl(sourceId)
+      .then((u) => {
+        if (!cancelled) setUrl(u)
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setFailed(e instanceof Error ? e.message : '')
+      })
     return () => {
       cancelled = true
-      editor?.destroyEditor?.()
     }
   }, [sourceId])
 
@@ -56,22 +50,28 @@ export default function SourceDocumentPage() {
         <h1 className="truncate text-sm font-medium">{source?.title ?? ''}</h1>
       </div>
       <div className="relative flex-1">
-        {state === 'loading' && (
+        {!url && failed === null && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
             <LoadingSpinner />
             {t('sources.editorLoading')}
           </div>
         )}
-        {state === 'failed' && (
+        {failed !== null && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm">
             <p className="font-medium">{t('sources.editorFailed')}</p>
-            {detail && <p className="text-muted-foreground">{detail}</p>}
+            {failed && <p className="text-muted-foreground">{failed}</p>}
           </div>
         )}
-        {/* the editor replaces this element with its own frame */}
-        <div className="h-full w-full">
-          <div id={EDITOR_ID} />
-        </div>
+        {url && (
+          <iframe
+            src={url}
+            title={source?.title ?? t('sources.openInEditor')}
+            className="h-full w-full border-0"
+            sandbox={SANDBOX}
+            allow="clipboard-read; clipboard-write; fullscreen"
+            referrerPolicy="no-referrer"
+          />
+        )}
       </div>
     </div>
   )
