@@ -174,22 +174,29 @@ async def list_plans() -> List[Dict[str, Any]]:
     )
     if not plans:
         return []
+    # only the listed plans' rows, through the plan indexes (never a scan of
+    # everybody's rows filtered by permission)
+    plan_ids = [record("study_plan", str(p["id"])) for p in plans]
     courses = _rows(
         await repo_query(
             "SELECT id, plan, code, title, status, track, hours_min, hours_max, position, "
             "active_at "
-            "FROM study_course ORDER BY position"
+            "FROM study_course WHERE plan IN $plans ORDER BY position",
+            {"plans": plan_ids},
         )
     )
     topic_counts = _rows(
         await repo_query(
-            "SELECT course, status, count() AS n FROM study_topic GROUP BY course, status"
+            "SELECT course, status, count() AS n FROM study_topic WHERE plan IN $plans "
+            "GROUP BY course, status",
+            {"plans": plan_ids},
         )
     )
     minutes = _rows(
         await repo_query(
             "SELECT plan, course, math::sum(minutes) AS minutes FROM study_session "
-            "GROUP BY plan, course"
+            "WHERE plan IN $plans GROUP BY plan, course",
+            {"plans": plan_ids},
         )
     )
     per_course: Dict[str, Dict[str, int]] = {}

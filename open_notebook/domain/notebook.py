@@ -246,6 +246,17 @@ class Notebook(ObjectModel):
 
         try:
             notebook_id = ensure_record_id(self.id)
+            # Study plans (open_notebook/study): courses linked to this
+            # notebook let go of it first. In multi-user mode a course's
+            # update rule checks the linked notebook, so a link to a deleted
+            # notebook would leave the course unchangeable.
+            try:
+                await repo_query(
+                    "UPDATE study_course SET notebook = NONE WHERE notebook = $id",
+                    {"id": notebook_id},
+                )
+            except Exception as e:
+                logger.warning(f"Could not unlink study courses from {self.id}: {e}")
             deleted_notes = 0
             deleted_sources = 0
             unlinked_sources = 0

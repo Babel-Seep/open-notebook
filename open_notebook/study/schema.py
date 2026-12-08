@@ -126,6 +126,9 @@ def study_schema_statements() -> List[str]:
         _text("study_session", "note", 2_000),
         *_timestamps("study_session"),
         "DEFINE INDEX IF NOT EXISTS idx_study_session_plan ON TABLE study_session FIELDS plan;",
+        "DEFINE INDEX IF NOT EXISTS idx_study_session_course ON TABLE study_session FIELDS course;",
+        "DEFINE INDEX IF NOT EXISTS idx_study_session_topic ON TABLE study_session FIELDS topic;",
+        "DEFINE INDEX IF NOT EXISTS idx_study_course_notebook ON TABLE study_course FIELDS notebook;",
     ]
     return s
 

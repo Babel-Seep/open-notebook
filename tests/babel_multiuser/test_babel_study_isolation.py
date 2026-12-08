@@ -300,3 +300,43 @@ async def test_delete_plan_removes_its_rows(mu: MultiUserEnv, world: Dict[str, A
         )
     )
     assert left == []
+
+
+async def test_owner_adds_a_topic_and_logs_on_it(
+    mu: MultiUserEnv, world: Dict[str, Any]
+):
+    a = mu.headers(USER_A)
+    course = world["plan"]["courses"][0]
+    async with client(mu) as c:
+        r = await c.post(
+            f"/api/study/courses/{course['id']}/topics",
+            headers=a,
+            json={"title": "Extra topic", "status": "in_progress"},
+        )
+        assert r.status_code == 200, r.text
+        after = next(x for x in r.json()["courses"] if x["id"] == course["id"])
+        assert after["topics"][-1]["title"] == "Extra topic"
+        assert after["status"] == "in_progress"
+
+
+async def test_deleting_a_linked_notebook_frees_the_course(
+    mu: MultiUserEnv, world: Dict[str, Any]
+):
+    a = mu.headers(USER_A)
+    course = world["plan"]["courses"][1]
+    async with client(mu) as c:
+        r = await c.post(f"/api/study/courses/{course['id']}/notebook", headers=a)
+        assert r.status_code == 200, r.text
+        linked = next(x for x in r.json()["courses"] if x["id"] == course["id"])
+        r = await c.delete(f"/api/notebooks/{linked['notebook_id']}", headers=a)
+        assert r.status_code == 200, r.text
+        r = await c.patch(
+            f"/api/study/courses/{course['id']}", headers=a, json={"title": "Renamed"}
+        )
+        assert r.status_code == 200, r.text
+        after = next(x for x in r.json()["courses"] if x["id"] == course["id"])
+        assert after["title"] == "Renamed"
+        assert after["notebook_id"] is None
+        # and it can get a new notebook
+        r = await c.post(f"/api/study/courses/{course['id']}/notebook", headers=a)
+        assert r.status_code == 200, r.text
