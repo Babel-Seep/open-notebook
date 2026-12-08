@@ -269,6 +269,9 @@ export const deDE = {
     lastViewed: "Angesehen {{time}}",
   },
   sources: {
+    openInEditor: "Im Editor öffnen",
+    editorLoading: "Dokument wird geöffnet…",
+    editorFailed: "Das Dokument konnte nicht im Editor geöffnet werden.",
     newSource: "Neue Quelle",
     bulkContext: "Kontext",
     includeAllInContext: "Alle in den Kontext aufnehmen",

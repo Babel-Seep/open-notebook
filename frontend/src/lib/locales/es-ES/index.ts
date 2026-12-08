@@ -266,6 +266,9 @@ export const esES = {
     lastViewed: "Visto {{time}}",
   },
   sources: {
+    openInEditor: "Abrir en el editor",
+    editorLoading: "Abriendo el documento…",
+    editorFailed: "No se pudo abrir el documento en el editor.",
     newSource: "Nueva fuente",
     bulkContext: "Contexto",
     includeAllInContext: "Incluir todas en el contexto",

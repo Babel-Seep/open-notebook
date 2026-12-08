@@ -266,6 +266,9 @@ export const zhTW = {
     lastViewed: "檢視於{{time}}",
   },
   sources: {
+    openInEditor: "在編輯器中開啟",
+    editorLoading: "正在開啟文件…",
+    editorFailed: "無法在編輯器中開啟文件。",
     newSource: "新增來源",
     bulkContext: "上下文",
     includeAllInContext: "全部加入上下文",

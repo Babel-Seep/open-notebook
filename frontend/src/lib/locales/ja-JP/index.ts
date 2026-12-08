@@ -266,6 +266,9 @@ export const jaJP = {
     lastViewed: "{{time}}に表示",
   },
   sources: {
+    openInEditor: "エディターで開く",
+    editorLoading: "ドキュメントを開いています…",
+    editorFailed: "エディターでドキュメントを開けませんでした。",
     newSource: "新規ソース",
     bulkContext: "コンテキスト",
     includeAllInContext: "すべてをコンテキストに含める",

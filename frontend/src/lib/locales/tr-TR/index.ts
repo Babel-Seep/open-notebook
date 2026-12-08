@@ -266,6 +266,9 @@ export const trTR = {
     lastViewed: "{{time}} görüntülendi",
   },
   sources: {
+    openInEditor: "Düzenleyicide aç",
+    editorLoading: "Belge açılıyor…",
+    editorFailed: "Belge düzenleyicide açılamadı.",
     newSource: "Yeni Kaynak",
     bulkContext: "Bağlam",
     includeAllInContext: "Tümünü bağlama dahil et",

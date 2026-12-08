@@ -15,6 +15,9 @@ import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { ContentUnavailable } from '@/components/common/ContentUnavailable'
 import { getApiErrorMessage, isNotFoundError } from '@/lib/utils/error-handler'
 import { InlineEdit } from '@/components/common/InlineEdit'
+import NextLink from 'next/link'
+import { useOfficeEnabled } from '@/lib/hooks/use-office'
+import { isOfficeFile } from '@/lib/office'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
@@ -49,6 +52,7 @@ import {
   Upload,
   AlignLeft,
   ExternalLink,
+  FilePen,
   Download,
   Copy,
   CheckCircle,
@@ -111,6 +115,8 @@ function SourceDetailContentInner({
   const [copied, setCopied] = useState(false)
   const [isEmbedding, setIsEmbedding] = useState(false)
   const [isDownloadingFile, setIsDownloadingFile] = useState(false)
+  // Babel's documents editor (Word/Excel/PowerPoint files): only when the notebook's host offers it
+  const { data: officeReady } = useOfficeEnabled()
   const [fileAvailable, setFileAvailable] = useState<boolean | null>(null)
   const [selectedInsight, setSelectedInsight] = useState<SourceInsightResponse | null>(null)
   const [insightToDelete, setInsightToDelete] = useState<string | null>(null)
@@ -463,6 +469,15 @@ function SourceDetailContentInner({
             <Badge variant="secondary" className="text-sm">
               {getSourceType()}
             </Badge>
+
+            {officeReady && isOfficeFile(source.asset?.file_path) && (
+              <Button asChild size="sm">
+                <NextLink href={`/sources/${encodeURIComponent(source.id)}/document`}>
+                  <FilePen className="h-4 w-4 mr-2" />
+                  {t('sources.openInEditor')}
+                </NextLink>
+              </Button>
+            )}
 
             {/* Chat with source button - only in modal */}
             {showChatButton && onChatClick && (

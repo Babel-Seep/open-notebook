@@ -264,6 +264,9 @@ export const enUS = {
     lastViewed: "Viewed {{time}}",
   },
   sources: {
+    openInEditor: "Open in editor",
+    editorLoading: "Opening the document…",
+    editorFailed: "The document could not be opened in the editor.",
     title: "Sources",
     newSource: "New Source",
     bulkContext: "Context",

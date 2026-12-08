@@ -266,6 +266,9 @@ export const ruRU = {
     lastViewed: "Просмотрено {{time}}",
   },
   sources: {
+    openInEditor: "Открыть в редакторе",
+    editorLoading: "Открытие документа…",
+    editorFailed: "Не удалось открыть документ в редакторе.",
     newSource: "Новый источник",
     bulkContext: "Контекст",
     includeAllInContext: "Включить все в контекст",

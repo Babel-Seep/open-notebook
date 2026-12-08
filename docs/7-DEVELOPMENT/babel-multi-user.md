@@ -123,6 +123,10 @@ docker run -d --name on-multiuser-surrealdb-test -p 127.0.0.1:18000:8000 \
 BABEL_TEST_SURREAL_URL=ws://127.0.0.1:18000/rpc uv run pytest tests/babel_multiuser
 ```
 
+## Documents editor
+
+Babel runs ONLYOFFICE Docs next to the instance (Babel-platform `apps/notebook-host/src/office.ts`). The frontend asks `GET /__office/status` on its own origin (answered by Babel's host, not by this API); when on, a source whose file is Word/Excel/PowerPoint shows **Open in editor** → `/sources/<id>/document`, which loads `GET /__office/config?source=<id>` (the editor's settings, signed by the host for that person's own file) and the editor's script from `/office/`. Saves go from the editor to the host, which replaces the upload and calls `POST /api/sources/<id>/retry` with the person's token. Nothing here runs without Babel's host: the status call fails and the button stays hidden (`frontend/src/lib/office.ts`).
+
 ## Known limits (phase 1)
 
 - Transformation and podcast-profile pages don't mark which entries are shared defaults; editing one is refused with 403.
