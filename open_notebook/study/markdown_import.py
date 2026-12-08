@@ -42,11 +42,17 @@ PREREQ_MAX = 2_000
 COURSE_STATUSES = ("planned", "next", "in_progress", "completed", "paused")
 TOPIC_STATUSES = ("todo", "in_progress", "done", "review")
 
-_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+# Linear patterns only (no two quantifiers that can match the same spaces): the
+# import runs on the API's event loop. Trailing `#`s and spaces are stripped in code.
+_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*)$")
+# Lines longer than this are never matched against the patterns: plain text.
+MAX_PATTERN_LINE = 2_000
 _COURSE_HEADING = re.compile(
     r"^(?P<code>[A-Za-z]{1,8}[-_]?\d{1,4}[A-Za-z]?)\s*(?:[—–:-]|\s-\s)\s*(?P<title>.+)$"
 )
-_CHECK_ITEM = re.compile(r"^\s{0,3}[-*+]\s+\[(?P<mark>[ xX])\]\s+(?P<text>.*\S)\s*$")
+_CHECK_ITEM = re.compile(
+    r"^[ ]{0,3}[-*+][ \t]+\[(?P<mark>[ xX])\][ \t]+(?P<text>\S.*)$"
+)
 _BOLD_LEAD = re.compile(r"^\*\*(?P<bold>.+?)\*\*\s*(?P<rest>.*)$")
 _TOPIC_NUMBER = re.compile(r"^\d{1,3}[.)]\s*")
 _META_PAIR = re.compile(r"\*\*(?P<key>[^*]{1,60}?):?\*\*:?\s*(?P<value>[^·]*)")
@@ -89,6 +95,23 @@ class ParsedPlan:
     title: str
     description: Optional[str]
     courses: List[ParsedCourse]
+
+
+def _heading(line: str) -> Optional[Tuple[int, str]]:
+    """(level, text) of a Markdown heading, or None."""
+    if len(line) > MAX_PATTERN_LINE:
+        return None
+    m = _HEADING.match(line)
+    if not m:
+        return None
+    text = m.group(2).strip().rstrip("#").strip()
+    return len(m.group(1)), text
+
+
+def _check_item(line: str):
+    if len(line) > MAX_PATTERN_LINE:
+        return None
+    return _CHECK_ITEM.match(line.rstrip())
 
 
 def _fold(text: str) -> str:
@@ -201,11 +224,11 @@ def _read_tables(lines: List[str]) -> Dict[str, _TableRow]:
     i = 0
     while i < len(lines):
         line = lines[i]
-        heading = _HEADING.match(line)
+        heading = _heading(line)
         if heading:
-            level = len(heading.group(1))
+            level = heading[0]
             if level <= 3:
-                optional_section = _is_optional_heading(heading.group(2))
+                optional_section = _is_optional_heading(heading[1])
             i += 1
             continue
         if (
@@ -354,10 +377,9 @@ def parse_programme(markdown: str) -> ParsedPlan:
         stripped = line.strip()
         if stripped.startswith(("```", "~~~")):
             in_fence = not in_fence
-        heading = None if in_fence else _HEADING.match(line)
+        heading = None if in_fence else _heading(line)
         if heading:
-            level = len(heading.group(1))
-            text = heading.group(2).strip()
+            level, text = heading
             if level == 1 and title is None:
                 title = _clip(_strip_markup(text), TITLE_MAX)
                 continue
@@ -400,7 +422,7 @@ def parse_programme(markdown: str) -> ParsedPlan:
         if current is None:
             continue
 
-        check = None if in_fence else _CHECK_ITEM.match(line)
+        check = None if in_fence else _check_item(line)
         if check:
             if len(current.topics) >= MAX_TOPICS_PER_COURSE:
                 raise InvalidInputError(
@@ -413,7 +435,7 @@ def parse_programme(markdown: str) -> ParsedPlan:
                 _topic_from_text(check.group("text"), check.group("mark") in "xX")
             )
             continue
-        if not in_fence and _is_meta_line(line):
+        if not in_fence and len(line) <= MAX_PATTERN_LINE and _is_meta_line(line):
             _apply_meta(current, line)
             explicit_status[courses.index(current)] = (
                 course_status_from_text(current.status_note or "")

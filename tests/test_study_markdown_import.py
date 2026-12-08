@@ -136,3 +136,12 @@ def test_long_values_are_clipped():
     course = parse_programme(md).courses[0]
     assert len(course.title) <= 300
     assert len(course.topics[0].title) <= 300
+
+
+def test_hostile_lines_parse_in_linear_time():
+    import time
+
+    md = "# T\n### A1 — x\n# a" + " " * 20_000 + "x\n- [ ] " + " " * 32_000 + "\n"
+    started = time.monotonic()
+    parse_programme(md)
+    assert time.monotonic() - started < 1.0

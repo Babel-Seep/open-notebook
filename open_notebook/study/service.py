@@ -425,7 +425,8 @@ async def import_plan(markdown: str, title: Optional[str] = None) -> Dict[str, A
 
 async def _plan_of_course(course_rid: RecordID) -> Dict[str, Any]:
     return await _one(
-        "SELECT id, plan, code, title, status, notebook FROM ONLY $id",
+        "SELECT id, plan, code, title, status, notebook, hours_min, hours_max "
+        "FROM ONLY $id",
         {"id": course_rid},
         "Course",
     )
@@ -494,12 +495,17 @@ async def create_course_notebook(course_id: str) -> Dict[str, Any]:
     current = await _plan_of_course(rid)
     if current.get("notebook"):
         existing = _rows(
-            await repo_query("SELECT id FROM $nb", {"nb": current["notebook"]})
+            await repo_query(
+                "SELECT id FROM $nb",
+                {"nb": record("notebook", str(current["notebook"]))},
+            )
         )
         if existing:
             raise InvalidInputError("This course already has a notebook")
     plan = await _one(
-        "SELECT title FROM ONLY $id", {"id": current["plan"]}, "Study plan"
+        "SELECT title FROM ONLY $id",
+        {"id": record("study_plan", str(current["plan"]))},
+        "Study plan",
     )
     name = " — ".join(p for p in (current.get("code"), current.get("title")) if p)
     notebook = Notebook(name=name[:300] or "—", description=plan.get("title") or "")
@@ -522,7 +528,7 @@ async def create_topic(course_id: str, fields: Dict[str, Any]) -> Dict[str, Any]
         data["position"] = await _next_position("study_topic", "course", course_rid)
     if data.get("status") == "done":
         data["completed_at"] = datetime.now(timezone.utc)
-    data["plan"] = course["plan"]
+    data["plan"] = record("study_plan", str(course["plan"]))
     data["course"] = course_rid
     await _create("study_topic", data)
     status = data.get("status")
