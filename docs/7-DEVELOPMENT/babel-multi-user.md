@@ -127,6 +127,20 @@ BABEL_TEST_SURREAL_URL=ws://127.0.0.1:18000/rpc uv run pytest tests/babel_multiu
 
 Babel runs ONLYOFFICE Docs next to the instance, on its OWN address (`office.<Babel's host>`; Babel-platform `apps/notebook-host/src/office.ts`), never on the notebook's: a flaw in the editor can't reach a person's notebook. The frontend asks `GET /__office/status` on its own origin (answered by Babel's host, not by this API); when on, a source whose file is Word/Excel/PowerPoint shows **Open in editor** → `/sources/<id>/document`, which asks `GET /__office/open?source=<id>` for a one-time link `https://office.<host>/__office/editor#<ticket>` and frames it (sandboxed: no top navigation). That page, served by Babel's host on the office address, trades the ticket for that address's own session and the editor's settings, signed for that person's own file. Saves go from the editor to the host, which replaces the upload and calls `POST /api/sources/<id>/retry` with the person's token. Nothing here runs without Babel's host: the status call fails and the button stays hidden (`frontend/src/lib/office.ts`).
 
+## Word sources: pictures and equations
+
+content-core reads a `.docx` with python-docx, text only: the pictures and Word's equations (OMML) are dropped. When
+pandoc is installed (the Docker image installs it), `open_notebook/babel/docx_media.py` reads a `.docx` instead
+(`content_process` → `_read_docx`): `pandoc --sandbox --from=docx --to=commonmark_x-attributes-raw_html`, so the
+equations come as `$…$` LaTeX (the source page renders them with KaTeX) and tables as pipe tables. The pictures pandoc
+extracts are copied to the owner's `data/users/<owner>/media/<source key>/` as `img0001.png`… and linked as
+`/api/sources/<id>/media/<name>`; that route serves only those names, only after the source loaded with the caller's
+own access (SurrealDB permissions), with `nosniff` and `default-src 'none'`. Only raster pictures a browser shows are
+kept (EMF/WMF/SVG, a picture the document links to elsewhere, more than 2000 or over 25 MB: their caption instead);
+a new reading replaces the source's pictures whole, and deleting the source removes them. pandoc failing (or missing)
+leaves the file to content-core as before. Tests: `tests/test_babel_docx_media.py` (the pandoc run is skipped where
+pandoc is not installed).
+
 ## Known limits (phase 1)
 
 - Transformation and podcast-profile pages don't mark which entries are shared defaults; editing one is refused with 403.

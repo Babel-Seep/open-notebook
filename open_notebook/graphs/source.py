@@ -1,3 +1,4 @@
+import asyncio
 import operator
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ from loguru import logger
 from typing_extensions import Annotated, TypedDict
 
 from open_notebook.ai.models import Model, ModelManager
+from open_notebook.babel import docx_media
 from open_notebook.babel.paths import uploads_folder as babel_uploads_folder
 from open_notebook.config import UPLOADS_FOLDER
 from open_notebook.domain.content_settings import ContentSettings
@@ -194,6 +196,41 @@ async def validate_content_state(content_state: Dict[str, Any]) -> None:
         await validate_url(url, "source")
 
 
+async def _read_docx(
+    content_state: Dict[str, Any], source_id: Optional[str]
+) -> Optional[ExtractionOutput]:
+    """
+    A .docx read by pandoc (Babel: its pictures kept for the source page, its equations as LaTeX —
+    ``open_notebook/babel/docx_media.py``); None to let content-core read it as before (no pandoc, no source id, or
+    pandoc failed).
+    """
+    file_path = content_state.get("file_path")
+    if (
+        not source_id
+        or not isinstance(file_path, str)
+        or not docx_media.is_docx(file_path)
+        or not docx_media.pandoc_path()
+    ):
+        return None
+    try:
+        content = await asyncio.to_thread(
+            docx_media.docx_to_markdown, file_path, source_id
+        )
+    except Exception as e:
+        logger.warning(
+            f"pandoc could not read the .docx, content-core reads it instead: {e}"
+        )
+        return None
+    logger.info("Extracted document via pandoc (.docx: pictures and equations kept)")
+    return ExtractionOutput(
+        content=content,
+        title=Path(file_path).stem,
+        source_type="file",
+        identified_type=docx_media.DOCX_MIME,
+        metadata={"reader": "pandoc"},
+    )
+
+
 async def content_process(state: SourceState) -> dict:
     content_state: Dict[str, Any] = state["content_state"]
     await validate_content_state(content_state)
@@ -311,16 +348,18 @@ async def content_process(state: SourceState) -> dict:
     )
 
     url = content_state.get("url") or ""
-    try:
-        processed = await extract_content(
-            url=content_state.get("url"),
-            file_path=content_state.get("file_path"),
-            content=content_state.get("content"),
-            config=config,
-        )
-    except cc.ContentCoreError as e:
-        logger.warning(f"content-core extraction failed ({type(e).__name__}): {e}")
-        raise _extraction_error(e, url) from e
+    processed = await _read_docx(content_state, state.get("source_id"))
+    if processed is None:
+        try:
+            processed = await extract_content(
+                url=content_state.get("url"),
+                file_path=content_state.get("file_path"),
+                content=content_state.get("content"),
+                config=config,
+            )
+        except cc.ContentCoreError as e:
+            logger.warning(f"content-core extraction failed ({type(e).__name__}): {e}")
+            raise _extraction_error(e, url) from e
 
     # Since content-core 2.2, empty content means the source was genuinely
     # empty; extraction failures raise (handled above).

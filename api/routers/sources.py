@@ -38,6 +38,7 @@ from api.models import (
     SourceUpdate,
 )
 from commands.source_commands import SourceProcessingInput
+from open_notebook.babel import docx_media
 from open_notebook.babel.paths import uploads_folder as babel_uploads_folder
 from open_notebook.config import UPLOADS_FOLDER
 from open_notebook.database.repository import ensure_record_id, repo_query
@@ -982,6 +983,29 @@ def _is_source_file_available(source: Source) -> Optional[bool]:
         return False
 
     return os.path.exists(resolved_path)
+
+
+@router.get("/sources/{source_id}/media/{name}")
+async def get_source_media(source_id: str, name: str):
+    """
+    A picture of a source's .docx (Babel: ``open_notebook/babel/docx_media.py``), as its text links it — to whoever can
+    read the source (its owner: the source must load with the caller's own access first).
+    """
+    source = await Source.get(source_id)
+    if not source or not source.id:
+        raise NotFoundError("Source not found")
+    path = docx_media.media_file(str(source.id), name)
+    if path is None:
+        raise NotFoundError("Picture not found")
+    return FileResponse(
+        path,
+        media_type=docx_media.MEDIA_TYPES[path.suffix.lower()],
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+        },
+    )
 
 
 @router.get("/sources/{source_id}", response_model=SourceResponse)

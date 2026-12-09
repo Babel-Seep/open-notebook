@@ -764,6 +764,13 @@ class Source(ObjectModel):
                 logger.debug(
                     f"File {file_path} not found for source {self.id}, skipping cleanup"
                 )
+        # and the pictures its .docx had (Babel: docx_media)
+        try:
+            from open_notebook.babel.docx_media import remove_media
+
+            remove_media(str(self.id))
+        except Exception as e:
+            logger.warning(f"Failed to delete the pictures of source {self.id}: {e}")
 
         return deleted
 
