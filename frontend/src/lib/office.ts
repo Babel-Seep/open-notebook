@@ -21,37 +21,28 @@ export async function officeEnabled(): Promise<boolean> {
   }
 }
 
-export interface OfficeEditorSettings {
-  config: Record<string, unknown>
-  api: string
-}
-
-export async function officeSettings(sourceId: string): Promise<OfficeEditorSettings> {
-  const r = await fetch(`/__office/config?source=${encodeURIComponent(sourceId)}`, {
+/**
+ * Where to open one of the person's own sources: the editor lives on its own address (office.<Babel's host>), never on
+ * this one — the notebook's host answers a one-time link `https://office.<host>/__office/editor#<ticket>`.
+ */
+export async function officeOpenUrl(sourceId: string): Promise<string> {
+  const r = await fetch(`/__office/open?source=${encodeURIComponent(sourceId)}`, {
     credentials: 'same-origin',
     cache: 'no-store',
   })
-  const body = (await r.json().catch(() => ({}))) as Partial<OfficeEditorSettings> & { detail?: string }
-  if (!r.ok || !body.config || typeof body.api !== 'string' || !body.api.startsWith('/office/')) {
-    throw new Error(body.detail || `HTTP ${r.status}`)
+  const body = (await r.json().catch(() => ({}))) as { url?: unknown; detail?: string }
+  if (!r.ok || typeof body.url !== 'string') throw new Error(body.detail || `HTTP ${r.status}`)
+  let url: URL
+  try {
+    url = new URL(body.url)
+  } catch {
+    throw new Error('invalid editor address')
   }
-  return { config: body.config, api: body.api }
-}
-
-interface DocsApi {
-  DocEditor: new (placeholder: string, config: Record<string, unknown>) => { destroyEditor?: () => void }
-}
-
-/** The editor's API script, loaded once (same origin, under /office/). */
-export function loadOfficeApi(src: string): Promise<DocsApi> {
-  const w = window as unknown as { DocsAPI?: DocsApi }
-  if (w.DocsAPI) return Promise.resolve(w.DocsAPI)
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = src
-    script.async = true
-    script.onload = () => (w.DocsAPI ? resolve(w.DocsAPI) : reject(new Error('editor API missing')))
-    script.onerror = () => reject(new Error('editor API failed to load'))
-    document.head.appendChild(script)
-  })
+  // only an https page of the editor's own sign-in, on another address than this one
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === 'localhost'))
+    throw new Error('invalid editor address')
+  if (url.pathname !== '/__office/editor' || !url.hash || url.origin === window.location.origin) {
+    throw new Error('invalid editor address')
+  }
+  return url.toString()
 }
